@@ -21,7 +21,7 @@ Each built module has its own doc in [docs/modules/](modules/) (rules, endpoints
 | 1 | Common | `common` | ✅ | Cross-cutting only: config, exceptions, photo storage, CSV export. No business logic. |
 | 2 | Auth & Authentication | `auth` | ✅ | Login, JWT, Spring Security wiring. |
 | 3 | User Management | `user` | ✅ | User identity, profile, change own password, admin password reset, activate/deactivate/delete, FCM token. Self-service forgot-password not built (needs OTP). |
-| 4 | Authorization & Roles | `authorization` | ✅ | Dynamic roles, hierarchical permissions, `Access`, `@RequiresPermission`. |
+| 4 | Authorization & Roles | `authorization` | ✅ | Dynamic roles, hierarchical permissions, `Access`, `@RequiresPermission`. Planned 2026-11-19: per-society role permissions and per-person permission adjustments edited in the web by the secretary/admin, with a ceiling, history, presets — see [society-permissions](modules/society-permissions.md) (steps A1–A4). |
 | 5 | Society Management | `society` | ✅ | Complex and society CRUD; per-society settings (V16). |
 | 6 | Society Structure | `society` | ✅ | Wings and flats; flat directory scoping. Shares the package with 5 for now; split only if it grows. |
 | 7 | Society Onboarding | `onboarding` | ✅ | V23–V25: Setup → Live (flat roles wait for go-live), society profile and logo, setup checklist; platform-led creation with the secretary's invitation; self-signup registrations with super-admin approval and a per-address limit; wings and flats from a pattern; residents from a CSV staged and sent at go-live (links CSV + QR cards on the web). Web wizard, registration page, registrations list; Postman folder 19; Playwright e2e for both paths. See [onboarding](modules/onboarding.md). |
