@@ -1,0 +1,165 @@
+# Parking management (module 17)
+
+Who parks where: the society's slots and who they are allotted to, a waitlist for flats without one,
+residents' vehicles with approved stickers the guard can look up at the gate, monthly parking charges
+on the maintenance bill, visitor parking with overstay alerts, and wrong-parking reports the committee
+can fine. Planned 2026-11-19 on backend branch `feature/staff-parking`, built after
+[staff](staff.md); build steps PK1–PK6 below. A **paid module** (Standard and Premium).
+
+## Today
+
+`parking_slot` exists in `society` as schema only (V1: slot number unique per society, optional flat,
+vehicle type) with a bare repository and no endpoints. Allotments live in a register or a spreadsheet,
+the guard can't tell a resident's car from an outsider's, and fines are argued about on WhatsApp.
+
+## Decisions (product owner, 2026-11-19)
+
+1. **Slots.** The committee defines slots: number (unique), area/level ("Basement 1", "Open — Wing
+   A"), vehicle type (CAR | BIKE | OTHER), covered or open, and purpose — **RESIDENT** (allottable to a
+   flat) or **VISITOR**. Slots can be added in bulk from a pattern (`B1-001…B1-060`) and taken out of
+   use (not deleted once ever allotted).
+2. **Allotment by the committee, requests with a waitlist.** The committee allots a resident slot to a
+   flat (from a date, with an optional note) and can release it; every allotment is kept as history.
+   A flat can **request** a slot of a vehicle type (optionally covered); requests wait in a
+   **first-come waitlist** per vehicle type, shown to the committee with the position, and the committee
+   allots from it (normally the top, skipping with a reason) or rejects with a reason. A flat can
+   withdraw its request or **surrender** a slot. Limits per flat are settings.
+3. **Vehicle registry and stickers.** Residents register their flat's vehicles (registration number,
+   normalised `MH12AB1234`; type; make/model; colour; optional RC scan). The committee approves (or
+   rejects) and the vehicle gets a **sticker number** (`P-0001`, per society); a vehicle can be linked
+   to the flat's allotted slot. The guard searches by full or partial number and sees: flat, slot,
+   sticker, status — or "not registered".
+4. **Parking charges on the maintenance bill.** Each allotted slot carries a monthly charge (a default
+   per vehicle type and covered/open in the settings, overridable per slot; the first N slots of a flat
+   can be free). When maintenance bills are issued, every flat with an allotment on the issue date gets
+   a "Parking" line per slot for the cycle's months (no part-month proration in V1). Fines and overstay
+   charges are added as one-off lines on the next bill. In the books they credit **Parking income** and
+   **Fines & penalties**.
+5. **Visitor parking with an overstay limit.** When logging a visitor the guard can note a vehicle
+   number and assign a free VISITOR slot; it is freed when the visitor is marked exited (or manually).
+   After `visitorParkingHours` the guard and the host flat get an overstay push; past the limit an
+   optional per-hour charge goes on the host flat's next bill (off by default).
+6. **Violation reports, the committee decides.** A guard or resident reports wrong parking: vehicle
+   number, slot or place, kind (WRONG_SLOT, NO_PARKING_ZONE, DOUBLE_PARKING, UNREGISTERED, OTHER),
+   photo, note. If the number matches a registered vehicle, the flat gets a push and can add one
+   explanation. The committee **dismisses**, **warns** or **fines** (default amount from a setting,
+   editable per report); a fine becomes a one-off charge on that flat's next bill. The flat's offence
+   count over the last 12 months is shown with each report. Reports on unregistered vehicles stay as a
+   gate record.
+7. **Paid module.** `PARKING` joins the plan modules in **Standard and Premium** (Premium has ALL); in
+   other plans every parking endpoint answers 402 and the web hides it. While a subscription is
+   suspended, the gate keeps working (vehicle search, visitor slots, violation reports) but allotments,
+   approvals and fines stop, like the other paid modules.
+
+## Who may do what (within one society)
+
+| Action | Who | Permission |
+|---|---|---|
+| See own flat's slots, requests, vehicles, charges and reports against it; request, withdraw, surrender; register vehicles; reply to a report | residents on their own flat | `PARKING.SLOT.VIEW` / `PARKING.REQUEST.CREATE` / `PARKING.VEHICLE.CREATE` (flat-scoped) |
+| Report wrong parking | residents and GUARD and above | `PARKING.VIOLATION.CREATE` |
+| Search vehicles, assign and free visitor slots, see slot occupancy | GUARD and above | `PARKING.GATE.VIEW` / `PARKING.VISITOR.UPDATE` |
+| Manage slots, allot and release, work the waitlist, approve vehicles and stickers, decide reports | COMMITTEE and above | `PARKING.SLOT.MANAGE` / `PARKING.VEHICLE.APPROVE` / `PARKING.VIOLATION.DECIDE` |
+| See every slot, allotment, vehicle and report; export | COMMITTEE and above | `PARKING.ADMIN.VIEW` / `PARKING.ADMIN.EXPORT` |
+
+Suspended subscription: `PARKING.VIOLATION.CREATE` and `PARKING.VISITOR.UPDATE` join
+`app.billing.suspended-allowed`; resident and committee writes stop.
+
+## Settings (new group "Parking")
+
+- `maxCarSlotsPerFlat` (1), `maxBikeSlotsPerFlat` (2) — allotments plus open requests; 0 = no limit.
+- `maxVehiclesPerFlat` (4; 0 = no limit).
+- `vehicleApprovalRequired` (true) — off: vehicles get a sticker on registration.
+- `parkingChargeCarCovered` (0), `parkingChargeCarOpen` (0), `parkingChargeBike` (0),
+  `parkingChargeOther` (0) — rupees per month, defaults for slots without their own charge.
+- `freeSlotsPerFlat` (0) — the cheapest N allotted slots of each flat aren't charged.
+- `visitorParkingHours` (4; 0 = no limit), `visitorOverstayHourlyCharge` (0 = none).
+- `violationFineAmount` (500) — the suggested fine.
+
+## Data (V40–V43, planned)
+
+- `parking_slot` (moved from `society` to the new `parking` package; altered): + area, covered,
+  purpose (RESIDENT | VISITOR), monthly charge (null = setting), active, created by; `vehicle_type`
+  becomes an enum; `flat_id` is dropped in favour of allotments (existing values are migrated into
+  allotments).
+- `parking_allotment`: slot, flat, from, to (null = current), allotted by, released by, note, source
+  request — at most one current allotment per slot (partial unique index).
+- `parking_request`: flat, vehicle type, covered preferred, status (WAITING | ALLOTTED | REJECTED |
+  WITHDRAWN), requested at/by, decided at/by, reason, allotment.
+- `vehicle` (V41): flat, registration number (normalised, unique per society among active vehicles),
+  type, make, model, colour, RC attachment, status (PENDING | APPROVED | REJECTED | REMOVED), sticker
+  number, slot, approved by/at.
+- **Maintenance (V42):** `maintenance_flat_charge` — a one-off charge waiting for a flat's next bill:
+  flat, description, amount, kind (PARKING_FINE | VISITOR_OVERSTAY | …), source module and id, status
+  (PENDING | BILLED | CANCELLED), bill line. Plus a `BillLineContributor` hook in maintenance that
+  parking implements for the recurring slot lines, so maintenance never depends on parking. Bill line
+  types gain `PARKING` and `CHARGE`; finance credits `PARKING_INCOME` and `FINES_INCOME` (new accounts,
+  added to existing charts).
+- `visitor_entry` + vehicle number (in `visitor`); `visitor_parking` (V43): slot, visitor entry, host
+  flat, from, to, overstay notified at, charge raised. Visitor publishes a `VisitorExited` event that
+  parking listens to.
+- `parking_violation` (V43): society, reported by, vehicle number, matched vehicle and flat, slot or
+  place, kind, photo, note, flat reply, status (OPEN | DISMISSED | WARNED | FINED), fine amount, decided
+  by/at, flat charge id.
+- Plan module `PARKING` (subscription: enum, permission prefix mapping, Standard's module list).
+
+## Pushes
+
+`PARKING_REQUEST_RECEIVED` (committee), `PARKING_ALLOTTED` / `PARKING_RELEASED` /
+`PARKING_REQUEST_REJECTED` (the flat), `VEHICLE_PENDING` (committee), `VEHICLE_APPROVED` /
+`VEHICLE_REJECTED` (the flat), `VISITOR_PARKING_OVERSTAY` (guards and the host flat),
+`PARKING_VIOLATION_REPORTED` (the matched flat, and the committee), `PARKING_VIOLATION_DECIDED` (the
+flat: warning or fine with amount).
+
+## Endpoints (planned)
+
+- Slots: `GET|POST /api/societies/{id}/parking/slots` (filters: purpose, type, area, free/allotted),
+  `POST …/slots/bulk {prefix, from, to, …}`, `PUT /api/parking/slots/{id}`, `POST …/{id}/deactivate`.
+- Allotments: `POST /api/parking/slots/{id}/allot {flatId, from, note, requestId?}`,
+  `POST /api/parking/slots/{id}/release {on}`, `GET /api/parking/slots/{id}/history`,
+  `GET /api/flats/{flatId}/parking` (slots, requests, vehicles, charges).
+- Requests: `POST /api/flats/{flatId}/parking/requests`, `POST /api/parking/requests/{id}/withdraw`,
+  `GET /api/societies/{id}/parking/waitlist?type=`, `POST /api/parking/requests/{id}/reject {reason}`,
+  `POST /api/parking/slots/{id}/surrender` (the flat).
+- Vehicles: `POST /api/flats/{flatId}/vehicles` (multipart), `PUT /api/vehicles/{id}`,
+  `DELETE /api/vehicles/{id}` (removed), `POST /api/vehicles/{id}/approve|reject`,
+  `GET /api/societies/{id}/vehicles?status=&q=`, gate `GET /api/societies/{id}/vehicles/search?number=`.
+- Visitor parking: `GET /api/societies/{id}/parking/visitor-slots` (free/occupied with overstay),
+  `POST /api/visitors/{visitorId}/parking {slotId}`, `POST /api/parking/visitor/{id}/free`.
+- Violations: `POST /api/societies/{id}/parking/violations` (multipart), `GET …/violations?status=`,
+  `GET /api/parking/violations/{id}`, `/photo`, `POST …/{id}/reply {text}` (the flat),
+  `POST …/{id}/decide {outcome: DISMISS|WARN|FINE, amount?, note}`.
+- CSV: `GET /api/societies/{id}/parking/export?what=allotments|vehicles|violations`.
+
+## Module dependencies
+
+`parking` → `common`, `authorization`, `society`, `user`, `notification`, `maintenance` (flat charges,
+the bill line hook), `visitor` (visitor entries, the exit event). Neither `maintenance` nor `visitor`
+uses `parking`. `subscription` only gains the `PARKING` module code.
+
+## Build steps
+
+| Step | What | Done when |
+|---|---|---|
+| PK1 | V40: move `ParkingSlot` into `parking`; slots and bulk create, deactivate, allot/release with history, requests and waitlist, surrender, limits, settings, pushes; `PARKING` plan module (Standard + Premium) | Tests: one current allotment per slot; waitlist order per type; limits per flat; residents only on their own flat; 402 on Basic; old `flat_id` values migrated to allotments |
+| PK2 | V41: vehicle registry, approval, stickers, link to the flat's slot, gate search by partial number, CSV | Tests: number normalised and unique among active vehicles; sticker numbers per society; approval off per setting; guards see flat/slot/sticker only |
+| PK3 | V42: maintenance flat charges and the bill line hook; slot charges at issue (per-slot / setting, free slots, cycle months), one-off charges billed once; finance accounts and postings | Tests: lines on issue only for current allotments; free slots skip the cheapest; a charge is billed once and frees on a cancelled bill; postings to Parking income / Fines |
+| PK4 | V43: visitor vehicle number and visitor slots, freed on exit (event), overstay job with pushes and optional hourly charge; violations: report with photo, flat match, reply, dismiss/warn/fine → flat charge, offence count | Tests: a slot holds one visitor; exit frees it; overstay pushed once, charge per started hour; fine lands on the next bill; reply only by the matched flat; gate actions allowed while suspended |
+| PK5 | Web: Parking (slot map/grid by area with free/allotted, bulk add, allot from the waitlist, history), "My parking" (slots, request, vehicles, charges, reports), vehicle approvals, gate "Vehicle search" and visitor slot picker in the visitor log, violations (report with photo, decide) | Unit tests, build |
+| PK6 | Postman folder, docs | Full Postman run |
+
+Each step ends with the suite passing and its own commit.
+
+## Answered questions (product owner, 2026-11-19)
+
+1. **Allotment:** committee allots; residents request and wait in a first-come waitlist.
+2. **Extras in V1:** vehicle registry with stickers, parking charges through maintenance, visitor
+   parking, violation reports.
+3. **Plans:** parking is paid, in Standard and Premium; staff stays core.
+4. **Fines:** the committee decides per report (dismiss, warn or fine with a default amount); fines go
+   on the next maintenance bill.
+5. **Visitor overstay:** time limit setting (4 h) with pushes and an optional per-hour charge.
+6. **Order:** one branch, staff first, then parking.
+
+My calls (say if you want them changed): no part-month proration of slot charges; allotment on the
+issue date decides the charge; no lottery allotment in V1; a resident may report a violation but only
+the committee sees reporters' names; sticker numbers are one sequence per society, not per type.
