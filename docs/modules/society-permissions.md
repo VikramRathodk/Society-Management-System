@@ -151,7 +151,7 @@ platform, which would change it for everyone.
 | A1 ✅ | Migration, permissions, society role adjustments and person adjustments applied in `AccessService`, ceiling rules, locked codes, history, cache invalidation, push | Tests: closest layer wins; role edits don't flow up; flat-tied grants stay on own flat; can't edit self, equal or higher ranks; can't grant what you don't hold; locked codes refused; plan gate still 402; effect on the next request |
 | A2 ✅ | Reset, copy from person, presets (create, edit, apply), history endpoints and CSV; adjustments cleared when a person leaves | Tests: reset restores the default; copy and preset respect the ceiling (codes the editor lacks are refused, not silently dropped); history rows for every change |
 | A3 | Web: Roles & permissions page, member Permissions tab, presets, history; permission refresh on push | Unit tests, build |
-| A4 | Postman folder, docs (authorization.md updated) | Full Postman run |
+| A4 ✅ | Postman folder, docs (authorization.md updated) | Full Postman run |
 
 ## Answered questions (product owner, 2026-11-19)
 
@@ -163,3 +163,12 @@ platform, which would change it for everyone.
 My calls (say if you want them changed): the closest layer wins; role adjustments don't flow up to
 inheriting roles; adjustments never widen a flat role to society-wide; permission-editing and billing
 codes are locked; a role change sends no individual pushes.
+
+## Postman (A4)
+
+Folder **23. Society permissions** (32 requests; cleanup renumbered 24), in the society from folders 2–5
+with its own committee member: catalog and role views, guards given notice posting (works on the next
+request), taken from one guard (person wins), self/higher/locked refusals, a resident's own-flat grant,
+a preset created, applied and copied, history by person, by role and as CSV, then everything reset and
+the committee member's role removed (their changes go, "Left the society"). Full run 2026-11-19:
+514 requests, 799 assertions, 1 failure — the existing Cleanup "Delete the test resident" 409.
