@@ -26,6 +26,11 @@ class Access(
 
     fun canOnPlatform(code: String): Boolean = code in platformPermissions
 
+    // Holds the permission in the society through a role or own adjustment, whatever the plan says
+    // (what an editor may hand on to others).
+    fun holds(code: String, societyId: Long): Boolean =
+        code in platformPermissions || code in societyPermissions[societyId].orEmpty()
+
     fun canAnywhere(code: String): Boolean =
         canOnPlatform(code) || societyPermissions.values.any { code in it }
 

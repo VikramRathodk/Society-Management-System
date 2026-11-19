@@ -90,6 +90,26 @@ platform, which would change it for everyone.
 - Errors: 403 when the target isn't below the caller or a granted code isn't held by the caller; 400
   for locked or unknown codes; 409 for editing oneself.
 
+### Built in A1
+
+- `GET /api/societies/{id}/permissions/catalog` — non-locked codes with module, feature, action,
+  description and `canGrant` (caller may edit here and holds the code).
+- `GET /api/societies/{id}/roles/permissions` (every society role) and `GET …/roles/{code}/permissions`
+  — `defaults`, `granted`, `revoked`, `effective`, `editable`.
+- `PUT …/roles/{code}/permissions {grant, revoke, reason?}` — the **full** wanted adjustment for the
+  role (replaces what is stored; send empty lists to go back to the default). Grants already in the
+  default and revokes not in it are dropped as no-ops.
+- `GET|PUT /api/societies/{id}/members/{userId}/permissions` — same shape for a person: `roles`,
+  `fromRole` (after the society's role adjustments), `added`, `removed`, `effective`, `editable`.
+- Only codes the target actually **gains** must be held by the editor; removing never needs it.
+- Every gained/lost code is a `permission_change_log` row (no row when nothing changes); a person
+  change pushes `PERMISSIONS_CHANGED` (data: `societyId`) after commit.
+- Locked (never changeable, hidden from views): `SYSTEM.*`, `PLATFORM.*`, `COMPLEX.*`,
+  `SOCIETY.SUBSCRIPTION.*`, `SOCIETY.PERMISSION.*`, `SOCIETY.APPLICATION.*`, `SOCIETY.SETTINGS.CREATE|DELETE`
+  (`PermissionLocks`).
+- Caches `societyRolePermissions` (per society) and `userPermissionOverrides` (per person), evicted on
+  every change. Migration V38 also creates the preset tables used in A2.
+
 ## Web (planned)
 
 - **Settings → Roles & permissions**: one tab per role (CHAIRMAN, COMMITTEE, GUARD, RESIDENT…) with a
@@ -106,7 +126,7 @@ platform, which would change it for everyone.
 
 | Step | What | Done when |
 |---|---|---|
-| A1 | Migration, permissions, society role adjustments and person adjustments applied in `AccessService`, ceiling rules, locked codes, history, cache invalidation, push | Tests: closest layer wins; role edits don't flow up; flat-tied grants stay on own flat; can't edit self, equal or higher ranks; can't grant what you don't hold; locked codes refused; plan gate still 402; effect on the next request |
+| A1 ✅ | Migration, permissions, society role adjustments and person adjustments applied in `AccessService`, ceiling rules, locked codes, history, cache invalidation, push | Tests: closest layer wins; role edits don't flow up; flat-tied grants stay on own flat; can't edit self, equal or higher ranks; can't grant what you don't hold; locked codes refused; plan gate still 402; effect on the next request |
 | A2 | Reset, copy from person, presets (create, edit, apply), history endpoints and CSV; adjustments cleared when a person leaves | Tests: reset restores the default; copy and preset respect the ceiling (codes the editor lacks are refused, not silently dropped); history rows for every change |
 | A3 | Web: Roles & permissions page, member Permissions tab, presets, history; permission refresh on push | Unit tests, build |
 | A4 | Postman folder, docs (authorization.md updated) | Full Postman run |
