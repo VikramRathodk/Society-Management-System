@@ -2,6 +2,7 @@ package org.devvikram.societymanagement.authorization.service
 
 import org.devvikram.societymanagement.authorization.Access
 import org.devvikram.societymanagement.authorization.AccessService
+import org.devvikram.societymanagement.authorization.PermissionCleanup
 import org.devvikram.societymanagement.authorization.PermissionLocks
 import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.authorization.RoleGrant
@@ -16,6 +17,7 @@ import org.devvikram.societymanagement.authorization.model.SocietyRolePermission
 import org.devvikram.societymanagement.authorization.model.UserPermissionOverride
 import org.devvikram.societymanagement.authorization.repository.PermissionChangeLogJpaRepository
 import org.devvikram.societymanagement.authorization.repository.PermissionJpaRepository
+import org.devvikram.societymanagement.authorization.repository.PermissionPresetJpaRepository
 import org.devvikram.societymanagement.authorization.repository.RoleRepository
 import org.devvikram.societymanagement.authorization.repository.SocietyRolePermissionJpaRepository
 import org.devvikram.societymanagement.authorization.repository.UserPermissionOverrideJpaRepository
@@ -68,6 +70,14 @@ data class MemberPermissionsView(
     val editable: Boolean,
 )
 
+data class HistoryFilter(
+    val userId: Long? = null,
+    val role: String? = null,
+    val from: Instant? = null,
+    // Exclusive.
+    val to: Instant? = null,
+)
+
 // After commit, the user module pushes it to the person.
 data class MemberPermissionsChanged(
     val societyId: Long,
@@ -80,7 +90,8 @@ data class MemberPermissionsChanged(
 // Society role and person adjustments, with the ceiling around every change:
 // - SOCIETY.PERMISSION.VIEW to look, SOCIETY.PERMISSION.UPDATE to change, in that society;
 // - only roles and people ranked below the editor (a person: below every role they hold there), never oneself;
-// - a code the target gains must be one the editor holds there; locked codes are never accepted.
+// - a code the target gains must be one the editor holds there (also on reset, copy and presets: such a
+//   change is refused whole, never trimmed); locked codes are never accepted.
 // Locked codes are left out of every view (they can't be changed here).
 @Service
 class SocietyPermissionService(
@@ -89,11 +100,12 @@ class SocietyPermissionService(
     private val permissionService: PermissionService,
     private val rolePermissions: SocietyRolePermissionJpaRepository,
     private val userOverrides: UserPermissionOverrideJpaRepository,
+    private val presets: PermissionPresetJpaRepository,
     private val changeLog: PermissionChangeLogJpaRepository,
     private val adjustments: PermissionAdjustments,
     private val accessService: AccessService,
     private val events: ApplicationEventPublisher,
-) {
+) : PermissionCleanup {
 
     @Transactional(readOnly = true)
     fun catalog(access: Access, societyId: Long): List<CatalogEntry> {
@@ -114,7 +126,8 @@ class SocietyPermissionService(
             }
     }
 
-    // Society roles a viewer may open, highest first is up to the client; sorted by code here.
+    // ---- Roles ----
+
     @Transactional(readOnly = true)
     fun roles(access: Access, societyId: Long): List<RolePermissionsView> {
         access.requireIn(Permissions.SOCIETY_PERMISSION_VIEW, societyId)
@@ -131,13 +144,27 @@ class SocietyPermissionService(
     }
 
     @Transactional
-    fun changeRole(access: Access, societyId: Long, roleCode: String, command: PermissionChangeCommand): RolePermissionsView {
+    fun changeRole(access: Access, societyId: Long, roleCode: String, command: PermissionChangeCommand): RolePermissionsView =
+        updateRole(access, societyId, roleCode, command, reset = false)
+
+    @Transactional
+    fun resetRole(access: Access, societyId: Long, roleCode: String, reason: String?): RolePermissionsView =
+        updateRole(access, societyId, roleCode, PermissionChangeCommand(reason = reason), reset = true)
+
+    private fun updateRole(
+        access: Access,
+        societyId: Long,
+        roleCode: String,
+        command: PermissionChangeCommand,
+        reset: Boolean,
+    ): RolePermissionsView {
         access.requireIn(Permissions.SOCIETY_PERMISSION_UPDATE, societyId)
         val role = societyRole(roleCode)
         if (!access.outranks(role.code, societyId)) {
             throw AccessDeniedException("You can only change the permissions of roles below your own")
         }
-        validate(command)
+        validateCodes(command.grant, command.revoke)
+        validateReason(command.reason)
         val defaults = permissionService.getPermissionsForRole(role.code)
         val before = adjustments.forSociety(societyId)[role.code] ?: Adjustment.NONE
         val after = Adjustment(granted = command.grant - defaults, revoked = command.revoke intersect defaults)
@@ -145,18 +172,20 @@ class SocietyPermissionService(
         requireHeld(access, societyId, gained)
 
         val stored = rolePermissions.findBySocietyIdAndRoleCode(societyId, role.code).associateBy { it.permissionCode }
-        sync(stored, after,
+        sync(stored, after, effectOf = { it.effect },
             update = { row, effect -> row.effect = effect; row.changedBy = access.userId; row.changedAt = Instant.now() },
             create = { code, effect -> rolePermissions.save(SocietyRolePermission(societyId, role.code, code, effect, access.userId)) },
             delete = { rolePermissions.deleteAll(it) },
         )
+        if (reset && stored.isNotEmpty()) logReset(societyId, PermissionTargetType.ROLE, role.code, null, command.reason, access.userId)
         log(societyId, PermissionTargetType.ROLE, role.code, null, gained, lost, command.reason, access.userId)
         rolePermissions.flush()
         adjustments.evictSociety(societyId)
         return roleView(access, societyId, role)
     }
 
-    // targetGrants: every role the person holds (the user module reads them).
+    // ---- People (targetGrants: every role the person holds; the user module reads them) ----
+
     @Transactional(readOnly = true)
     fun member(access: Access, societyId: Long, userId: Long, targetGrants: List<RoleGrant>): MemberPermissionsView {
         access.requireIn(Permissions.SOCIETY_PERMISSION_VIEW, societyId)
@@ -170,6 +199,59 @@ class SocietyPermissionService(
         userId: Long,
         targetGrants: List<RoleGrant>,
         command: PermissionChangeCommand,
+    ): MemberPermissionsView = updateMember(access, societyId, userId, targetGrants, command)
+
+    @Transactional
+    fun resetMember(access: Access, societyId: Long, userId: Long, targetGrants: List<RoleGrant>, reason: String?) =
+        updateMember(access, societyId, userId, targetGrants, PermissionChangeCommand(reason = reason), reset = true)
+
+    // Gives the person exactly the other person's adjustments here (replacing their own).
+    @Transactional
+    fun copyMember(
+        access: Access,
+        societyId: Long,
+        userId: Long,
+        targetGrants: List<RoleGrant>,
+        sourceUserId: Long,
+        sourceGrants: List<RoleGrant>,
+        reason: String?,
+    ): MemberPermissionsView {
+        access.requireIn(Permissions.SOCIETY_PERMISSION_VIEW, societyId)
+        require(sourceUserId != userId) { "Choose someone else to copy from" }
+        membership(societyId, sourceGrants)
+        val source = adjustments.forUser(sourceUserId)[societyId] ?: Adjustment.NONE
+        return updateMember(access, societyId, userId, targetGrants, PermissionChangeCommand(source.granted, source.revoked, reason))
+    }
+
+    // Adds the preset's items to the person's current adjustments (an item wins over what was there).
+    @Transactional
+    fun applyPreset(
+        access: Access,
+        societyId: Long,
+        userId: Long,
+        targetGrants: List<RoleGrant>,
+        presetId: Long,
+        reason: String?,
+    ): MemberPermissionsView {
+        val preset = presets.findById(presetId).orElse(null)?.takeIf { it.societyId == societyId }
+            ?: throw NoSuchElementException("Preset $presetId not found in this society")
+        val current = adjustments.forUser(userId)[societyId] ?: Adjustment.NONE
+        val command = PermissionChangeCommand(
+            grant = current.granted - preset.revoked + preset.granted,
+            revoke = current.revoked - preset.granted + preset.revoked,
+            reason = reason ?: "Preset ${preset.name}",
+        )
+        return updateMember(access, societyId, userId, targetGrants, command, fromPreset = preset.id to preset.items.map { it.permissionCode }.toSet())
+    }
+
+    private fun updateMember(
+        access: Access,
+        societyId: Long,
+        userId: Long,
+        targetGrants: List<RoleGrant>,
+        command: PermissionChangeCommand,
+        reset: Boolean = false,
+        fromPreset: Pair<Long?, Set<String>>? = null,
     ): MemberPermissionsView {
         access.requireIn(Permissions.SOCIETY_PERMISSION_UPDATE, societyId)
         if (userId == access.userId) throw ConflictException("You cannot change your own permissions")
@@ -177,21 +259,26 @@ class SocietyPermissionService(
         if (!outranksAll(access, societyId, inSociety)) {
             throw AccessDeniedException("You can only change the permissions of people ranked below you")
         }
-        validate(command)
+        validateCodes(command.grant, command.revoke)
+        validateReason(command.reason)
         val base = accessService.rolePermissionsIn(societyId, inSociety)
         val before = adjustments.forUser(userId)[societyId] ?: Adjustment.NONE
         val after = Adjustment(granted = command.grant - base, revoked = command.revoke intersect base)
         val (gained, lost) = diff(before.applyTo(base), after.applyTo(base))
         requireHeld(access, societyId, gained)
 
+        val presetOf = { code: String -> fromPreset?.takeIf { code in it.second }?.first }
         val stored = userOverrides.findBySocietyIdAndUserId(societyId, userId).associateBy { it.permissionCode }
-        sync(stored, after,
+        sync(stored, after, effectOf = { it.effect },
             update = { row, effect ->
-                row.effect = effect; row.changedBy = access.userId; row.changedAt = Instant.now(); row.presetId = null
+                row.effect = effect; row.changedBy = access.userId; row.changedAt = Instant.now(); row.presetId = presetOf(row.permissionCode)
             },
-            create = { code, effect -> userOverrides.save(UserPermissionOverride(societyId, userId, code, effect, access.userId)) },
+            create = { code, effect ->
+                userOverrides.save(UserPermissionOverride(societyId, userId, code, effect, access.userId, presetId = presetOf(code)))
+            },
             delete = { userOverrides.deleteAll(it) },
         )
+        if (reset && stored.isNotEmpty()) logReset(societyId, PermissionTargetType.USER, null, userId, command.reason, access.userId)
         log(societyId, PermissionTargetType.USER, null, userId, gained, lost, command.reason, access.userId)
         userOverrides.flush()
         adjustments.evictUser(userId)
@@ -200,6 +287,47 @@ class SocietyPermissionService(
         }
         return memberView(access, societyId, userId, targetGrants, inSociety)
     }
+
+    // The person left the society's last role: their adjustments go, with a RESET line (by nobody).
+    @Transactional
+    override fun forgetMember(societyId: Long, userId: Long) {
+        val stored = userOverrides.findBySocietyIdAndUserId(societyId, userId)
+        if (stored.isEmpty()) return
+        userOverrides.deleteAll(stored)
+        userOverrides.flush()
+        logReset(societyId, PermissionTargetType.USER, null, userId, "Left the society", null)
+        adjustments.evictUser(userId)
+    }
+
+    // ---- History ----
+
+    @Transactional(readOnly = true)
+    fun history(access: Access, societyId: Long, filter: HistoryFilter, limit: Int): List<PermissionChangeLog> {
+        access.requireIn(Permissions.SOCIETY_PERMISSION_VIEW, societyId)
+        val role = filter.role?.trim()?.uppercase()
+        return changeLog.findBySocietyIdOrderByChangedAtDescIdDesc(societyId).asSequence()
+            .filter { filter.userId == null || it.userId == filter.userId }
+            .filter { role == null || it.roleCode == role }
+            .filter { filter.from == null || !it.changedAt.isBefore(filter.from) }
+            .filter { filter.to == null || it.changedAt.isBefore(filter.to) }
+            .take(limit)
+            .toList()
+    }
+
+    // ---- Shared checks (presets use them too) ----
+
+    fun validateCodes(grant: Set<String>, revoke: Set<String>) {
+        val codes = grant + revoke
+        val unknown = codes - permissionRepository.findAllCodes()
+        require(unknown.isEmpty()) { "Unknown permission codes: ${unknown.sorted()}" }
+        val locked = codes.filter(PermissionLocks::isLocked)
+        require(locked.isEmpty()) { "These permissions can't be changed by a society: ${locked.sorted()}" }
+        val both = grant intersect revoke
+        require(both.isEmpty()) { "Both added and removed: ${both.sorted()}" }
+    }
+
+    private fun validateReason(reason: String?) =
+        require((reason?.length ?: 0) <= 500) { "Reason must be at most 500 characters" }
 
     private fun roleView(access: Access, societyId: Long, role: Role): RolePermissionsView {
         val defaults = permissionService.getPermissionsForRole(role.code)
@@ -252,17 +380,6 @@ class SocietyPermissionService(
     private fun outranksAll(access: Access, societyId: Long, grants: List<RoleGrant>) =
         grants.all { access.outranks(it.roleCode, societyId) }
 
-    private fun validate(command: PermissionChangeCommand) {
-        val codes = command.grant + command.revoke
-        val unknown = codes - permissionRepository.findAllCodes()
-        require(unknown.isEmpty()) { "Unknown permission codes: ${unknown.sorted()}" }
-        val locked = codes.filter(PermissionLocks::isLocked)
-        require(locked.isEmpty()) { "These permissions can't be changed by a society: ${locked.sorted()}" }
-        val both = command.grant intersect command.revoke
-        require(both.isEmpty()) { "Both added and removed: ${both.sorted()}" }
-        require((command.reason?.length ?: 0) <= 500) { "Reason must be at most 500 characters" }
-    }
-
     private fun requireHeld(access: Access, societyId: Long, gained: Set<String>) {
         val missing = gained.filterNot { access.holds(it, societyId) }
         if (missing.isNotEmpty()) {
@@ -275,6 +392,7 @@ class SocietyPermissionService(
     private fun <T> sync(
         stored: Map<String, T>,
         wanted: Adjustment,
+        effectOf: (T) -> PermissionEffect,
         update: (T, PermissionEffect) -> Unit,
         create: (String, PermissionEffect) -> Unit,
         delete: (Collection<T>) -> Unit,
@@ -288,12 +406,6 @@ class SocietyPermissionService(
                 effectOf(row) != effect -> update(row, effect)
             }
         }
-    }
-
-    private fun effectOf(row: Any?): PermissionEffect = when (row) {
-        is SocietyRolePermission -> row.effect
-        is UserPermissionOverride -> row.effect
-        else -> error("Unexpected row $row")
     }
 
     private fun log(
@@ -311,6 +423,12 @@ class SocietyPermissionService(
         changeLog.saveAll(rows.map { (change, code) ->
             PermissionChangeLog(societyId, type, roleCode, userId, code, change, note, by)
         })
+    }
+
+    private fun logReset(societyId: Long, type: PermissionTargetType, roleCode: String?, userId: Long?, reason: String?, by: Long?) {
+        changeLog.save(
+            PermissionChangeLog(societyId, type, roleCode, userId, null, PermissionChange.RESET, reason?.trim()?.ifEmpty { null }, by)
+        )
     }
 
     private fun visible(codes: Set<String>): Set<String> = codes.filterNot(PermissionLocks::isLocked).toSortedSet()

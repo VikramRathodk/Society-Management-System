@@ -263,4 +263,159 @@ class SocietyPermissionIntegrationTest {
         subscriptionService.startTrial(societyId, basic.id, BillingCycle.MONTHLY, null)
         call(guard, HttpMethod.GET, accounts).andExpect(status().isPaymentRequired)
     }
+
+    // ---- A2: reset, copy, presets, history, leaving ----
+
+    private val moderate = Permissions.NOTICE_POST_MODERATE
+    private val create = Permissions.NOTICE_POST_CREATE
+
+    private fun permissionsPath(target: User) = "/api/societies/$societyId/members/${target.id}/permissions"
+
+    private fun presetBody(name: String, grant: List<String>, revoke: List<String> = emptyList()) =
+        """{"name":"$name","description":"For tests","grant":${grant.json()},"revoke":${revoke.json()}}"""
+
+    private fun createPreset(by: User, name: String, grant: List<String>, revoke: List<String> = emptyList()): Long {
+        val body = call(by, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody(name, grant, revoke))
+            .andExpect(status().isCreated)
+            .andReturn().response.contentAsString
+        return Regex("\"id\":(\\d+)").find(body)!!.groupValues[1].toLong()
+    }
+
+    @Test
+    fun `reset puts a role and a person back to the default`() {
+        changeRole(secretary, "COMMITTEE", revoke = listOf(create)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "/api/societies/$societyId/roles/COMMITTEE/permissions/reset", """{"reason":"undo"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.revoked").isEmpty)
+            .andExpect(jsonPath("$.effective", hasItem(create)))
+        postNotice(committee).andExpect(status().isCreated)
+
+        changeMember(secretary, guard, grant = listOf(create)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "${permissionsPath(guard)}/reset")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.added").isEmpty)
+        assertFalse(accessOf(guard).can(create, societyId))
+
+        val log = changeLog.findBySocietyIdOrderByChangedAtDescIdDesc(societyId)
+        assertTrue(log.any { it.change == PermissionChange.RESET && it.roleCode == "COMMITTEE" && it.reason == "undo" })
+        assertTrue(log.any { it.change == PermissionChange.RESET && it.userId == guard.id })
+        // Nothing to reset: no RESET line.
+        call(secretary, HttpMethod.POST, "${permissionsPath(guard)}/reset").andExpect(status().isOk)
+        assertEquals(1, changeLog.findBySocietyIdOrderByChangedAtDescIdDesc(societyId).count { it.change == PermissionChange.RESET && it.userId == guard.id })
+        // Same ceiling as any change.
+        call(secretary, HttpMethod.POST, "/api/societies/$societyId/roles/SECRETARY/permissions/reset").andExpect(status().isForbidden)
+        call(secretary, HttpMethod.POST, "${permissionsPath(secretary)}/reset").andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `copy gives the same adjustments and respects the ceiling`() {
+        val otherGuard = user("GUARD")
+        changeMember(secretary, guard, grant = listOf(create), revoke = listOf(Permissions.VISITOR_ENTRY_CREATE)).andExpect(status().isOk)
+        changeMember(secretary, otherGuard, grant = listOf(Permissions.VISITOR_ENTRY_EXPORT)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "${permissionsPath(otherGuard)}/copy-from/${guard.id}")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.added.length()").value(1))
+            .andExpect(jsonPath("$.added[0]").value(create))
+            .andExpect(jsonPath("$.removed[0]").value(Permissions.VISITOR_ENTRY_CREATE))
+        assertTrue(changeLog.findBySocietyIdOrderByChangedAtDescIdDesc(societyId)
+            .any { it.userId == otherGuard.id && it.reason == "Copied from GUARD user" })
+
+        // The admin gives a guard something the secretary lacks: the secretary can't copy it on.
+        changeMember(admin, secretary, revoke = listOf(moderate)).andExpect(status().isOk)
+        changeMember(admin, guard, grant = listOf(moderate)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "${permissionsPath(otherGuard)}/copy-from/${guard.id}").andExpect(status().isForbidden)
+        assertFalse(accessOf(otherGuard).can(moderate, societyId))
+        // The source must be in the society; not the same person.
+        val elsewhere = user("GUARD", societyService.createSociety("Copy Source Elsewhere").id!!)
+        call(secretary, HttpMethod.POST, "${permissionsPath(otherGuard)}/copy-from/${elsewhere.id}").andExpect(status().isNotFound)
+        call(secretary, HttpMethod.POST, "${permissionsPath(otherGuard)}/copy-from/${otherGuard.id}").andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `presets are kept by editors, seen by viewers and applied on top of what a person has`() {
+        val id = createPreset(secretary, "Gate supervisor", grant = listOf(create), revoke = listOf(Permissions.VISITOR_ENTRY_DELETE))
+        call(secretary, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody("gate SUPERVISOR", listOf(create)))
+            .andExpect(status().isConflict)
+        call(secretary, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody("Locked", listOf(Permissions.SOCIETY_SUBSCRIPTION_VIEW)))
+            .andExpect(status().isBadRequest)
+        call(committee, HttpMethod.GET, "/api/societies/$societyId/permission-presets")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].name").value("Gate supervisor"))
+        call(committee, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody("Nope", listOf(create)))
+            .andExpect(status().isForbidden)
+
+        changeMember(secretary, guard, grant = listOf(Permissions.VISITOR_ENTRY_EXPORT)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "${permissionsPath(guard)}/apply-preset/$id")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.added", hasItem(create)))
+            .andExpect(jsonPath("$.added", hasItem(Permissions.VISITOR_ENTRY_EXPORT)))
+        val defaults = accessService.rolePermissionsIn(societyId, "GUARD")
+        if (Permissions.VISITOR_ENTRY_DELETE in defaults) assertFalse(accessOf(guard).can(Permissions.VISITOR_ENTRY_DELETE, societyId))
+
+        // Editing or deleting the preset changes nobody.
+        call(secretary, HttpMethod.PUT, "/api/permission-presets/$id", presetBody("Gate supervisor", listOf(moderate))).andExpect(status().isOk)
+        assertTrue(accessOf(guard).can(create, societyId))
+        call(secretary, HttpMethod.DELETE, "/api/permission-presets/$id").andExpect(status().isNoContent)
+        assertTrue(accessOf(guard).can(create, societyId))
+    }
+
+    @Test
+    fun `a preset with a code the editor lacks is refused whole, and presets stay in their society`() {
+        val id = createPreset(admin, "Moderator", grant = listOf(moderate, create))
+        changeMember(admin, secretary, revoke = listOf(moderate)).andExpect(status().isOk)
+        call(secretary, HttpMethod.POST, "${permissionsPath(guard)}/apply-preset/$id").andExpect(status().isForbidden)
+        assertFalse(accessOf(guard).can(create, societyId))
+
+        val elsewhere = societyService.createSociety("Preset Elsewhere").id!!
+        val otherSecretary = user("SECRETARY", elsewhere)
+        val otherGuard = user("GUARD", elsewhere)
+        call(otherSecretary, HttpMethod.POST, "/api/societies/$elsewhere/members/${otherGuard.id}/permissions/apply-preset/$id")
+            .andExpect(status().isNotFound)
+        call(otherSecretary, HttpMethod.DELETE, "/api/permission-presets/$id").andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `history filters by person and role and exports as CSV`() {
+        changeRole(secretary, "GUARD", grant = listOf(create)).andExpect(status().isOk)
+        changeMember(secretary, committee, revoke = listOf(create)).andExpect(status().isOk)
+        val history = "/api/societies/$societyId/permissions/history"
+        call(committee, HttpMethod.GET, history)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].userName").value("COMMITTEE user"))
+            .andExpect(jsonPath("$[0].changedByName").value("SECRETARY user"))
+            .andExpect(jsonPath("$[0].change").value("REVOKED"))
+        call(committee, HttpMethod.GET, "$history?role=guard")
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].role").value("GUARD"))
+            .andExpect(jsonPath("$[0].change").value("GRANTED"))
+        call(committee, HttpMethod.GET, "$history?userId=${committee.id}").andExpect(jsonPath("$.length()").value(1))
+        call(committee, HttpMethod.GET, "$history?from=2000-01-01&to=2000-01-31").andExpect(jsonPath("$.length()").value(0))
+        call(committee, HttpMethod.GET, "$history?from=2000-02-01&to=2000-01-31").andExpect(status().isBadRequest)
+        call(guard, HttpMethod.GET, history).andExpect(status().isForbidden)
+
+        val csv = call(committee, HttpMethod.GET, "$history/export")
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+        val lines = csv.trim().lines()
+        assertEquals("changed_at,target,role,person,permission,change,reason,changed_by", lines[0].trim())
+        assertEquals(3, lines.size)
+        assertTrue(lines[1].contains("COMMITTEE user") && lines[1].contains("REVOKED"))
+    }
+
+    @Test
+    fun `a person's adjustments go when they leave the society's last role`() {
+        userService.assignRole(guard.id!!, AssignRoleCommand(roleCode = "RESIDENT", societyId = societyId, flatId = otherFlatId))
+        changeMember(secretary, guard, grant = listOf(create)).andExpect(status().isOk)
+        val roles = userService.getRoles(guard.id!!)
+        // Still a resident here: kept.
+        userService.removeRole(guard.id!!, roles.first { it.role.code == "GUARD" }.id!!)
+        call(secretary, HttpMethod.GET, permissionsPath(guard)).andExpect(jsonPath("$.added[0]").value(create))
+        // Gone from the society: dropped and recorded.
+        userService.removeRole(guard.id!!, roles.first { it.role.code == "RESIDENT" }.id!!)
+        userService.assignRole(guard.id!!, AssignRoleCommand(roleCode = "GUARD", societyId = societyId))
+        call(secretary, HttpMethod.GET, permissionsPath(guard)).andExpect(jsonPath("$.added").isEmpty)
+        assertTrue(changeLog.findBySocietyIdOrderByChangedAtDescIdDesc(societyId)
+            .any { it.userId == guard.id && it.change == PermissionChange.RESET && it.reason == "Left the society" && it.changedBy == null })
+    }
 }

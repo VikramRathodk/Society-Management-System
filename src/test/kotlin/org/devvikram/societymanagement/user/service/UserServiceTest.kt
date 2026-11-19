@@ -115,6 +115,7 @@ class UserServiceTest {
             societyRepository,
             flatRepository,
             BCryptPasswordEncoder(),
+            { _, _ -> },
         )
         society = societyRepository.save(Society(name = "Sunrise Apartments"))
         flat = flatRepository.save(Flat(wing = Wing(society = society, name = "A"), flatNumber = "101"))

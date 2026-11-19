@@ -110,6 +110,28 @@ platform, which would change it for everyone.
 - Caches `societyRolePermissions` (per society) and `userPermissionOverrides` (per person), evicted on
   every change. Migration V38 also creates the preset tables used in A2.
 
+### Built in A2
+
+- `POST …/roles/{code}/permissions/reset` and `POST …/members/{userId}/permissions/reset`, optional
+  body `{reason}` — drop the adjustments; a `RESET` history line (only when something was stored) plus
+  the codes gained/lost. Same ceiling as a change (a reset that would hand back a code the editor lacks
+  is refused).
+- `POST …/members/{userId}/permissions/copy-from/{otherUserId}` — the person gets exactly the other
+  person's adjustments here (replacing their own); the source must be in the society (404) and not the
+  same person (400). Default reason "Copied from <name>".
+- Presets: `GET|POST /api/societies/{id}/permission-presets {name, description?, grant, revoke}`,
+  `PUT|DELETE /api/permission-presets/{id}`. Names unique per society, case-insensitive (409); codes
+  checked like a change, but a preset may hold codes its author lacks — the ceiling applies when it is
+  applied. Viewers list them, editors keep them.
+- `POST …/members/{userId}/permissions/apply-preset/{presetId}` — **merges** the preset onto the
+  person's current adjustments (a preset item wins over what was there); rows it sets keep the preset id.
+  Editing or deleting the preset later changes nobody. Preset of another society: 404.
+- History: `GET /api/societies/{id}/permissions/history?userId=&role=&from=&to=` (local days,
+  inclusive; newest first; at most 500 lines) with the person's and the editor's names, and
+  `…/history/export` (CSV, up to 10,000 lines).
+- When a person's last role in the society is removed, their adjustments there are dropped with a
+  `RESET` line "Left the society" by nobody (`PermissionCleanup`, called from `UserService.removeRole`).
+
 ## Web (planned)
 
 - **Settings → Roles & permissions**: one tab per role (CHAIRMAN, COMMITTEE, GUARD, RESIDENT…) with a
@@ -127,7 +149,7 @@ platform, which would change it for everyone.
 | Step | What | Done when |
 |---|---|---|
 | A1 ✅ | Migration, permissions, society role adjustments and person adjustments applied in `AccessService`, ceiling rules, locked codes, history, cache invalidation, push | Tests: closest layer wins; role edits don't flow up; flat-tied grants stay on own flat; can't edit self, equal or higher ranks; can't grant what you don't hold; locked codes refused; plan gate still 402; effect on the next request |
-| A2 | Reset, copy from person, presets (create, edit, apply), history endpoints and CSV; adjustments cleared when a person leaves | Tests: reset restores the default; copy and preset respect the ceiling (codes the editor lacks are refused, not silently dropped); history rows for every change |
+| A2 ✅ | Reset, copy from person, presets (create, edit, apply), history endpoints and CSV; adjustments cleared when a person leaves | Tests: reset restores the default; copy and preset respect the ceiling (codes the editor lacks are refused, not silently dropped); history rows for every change |
 | A3 | Web: Roles & permissions page, member Permissions tab, presets, history; permission refresh on push | Unit tests, build |
 | A4 | Postman folder, docs (authorization.md updated) | Full Postman run |
 

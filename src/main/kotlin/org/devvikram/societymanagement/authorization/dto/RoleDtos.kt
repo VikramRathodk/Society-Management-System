@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull
 import org.devvikram.societymanagement.authorization.model.Permission
 import org.devvikram.societymanagement.authorization.model.RoleScope
 import org.devvikram.societymanagement.authorization.service.PermissionChangeCommand
+import org.devvikram.societymanagement.authorization.service.PresetInput
 
 data class CreateRoleRequest(
     @field:NotBlank val code: String,
@@ -55,4 +56,16 @@ data class PermissionChangeRequest(
     val reason: String? = null,
 ) {
     fun toCommand() = PermissionChangeCommand(grant, revoke, reason)
+}
+
+// Optional note for a reset, copy or preset application (kept in the history).
+data class ReasonRequest(val reason: String? = null)
+
+data class PresetRequest(
+    val name: String = "",
+    val description: String? = null,
+    val grant: Set<String> = emptySet(),
+    val revoke: Set<String> = emptySet(),
+) {
+    fun toInput() = PresetInput(name, description, grant, revoke)
 }
