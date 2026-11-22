@@ -6,8 +6,8 @@ housekeeping, gardener, plumber, electrician, manager). One registry, verified b
 personal entry code for each person so the guard checks them in and out in seconds and the flats they
 work for get a push. Planned 2026-11-19 (the plan was merged to master with society permissions);
 built on backend branch `feature/staff` off master, steps ST1–ST4 below, then [parking](parking.md).
-Status: **ST1 done 2026-11-22** (registry, V40); **ST2 done 2026-11-22** (gate, V41); ST3 (web) and
-ST4 (Postman) to do.
+Status: **ST1 done 2026-11-22** (registry, V40); **ST2 done 2026-11-22** (gate, V41); **ST3 done
+2026-11-22** (web, branch `feature/staff` in the web repo); ST4 (Postman) to do.
 
 ## Before
 
@@ -146,6 +146,33 @@ V38–V39 went to society permissions, so staff starts at V40.
   everyone verified plus anyone with a visit. CSV (committee): `staff_id, name, kind, type,
   days_present, hours, visits, days`.
 
+## Web (ST3, as built)
+
+- **My staff** (`/my-staff`, residents with a flat; a chip per flat when they have several): a card per
+  person with photo, state, schedule, entry code, phone and this month's days and hours; the
+  notification toggle; change days and times, print the ID card (verified only), "no longer works for
+  us"; people who left behind a toggle. **Add staff** asks for the mobile number first: someone
+  registered is shown (name, photo, type, verified) and linked; otherwise name, type, ID type and
+  number, photo (camera on phones) and ID scan, plus the work details.
+- **Staff** (`/staff`, committee): views To verify (default), Everyone, Domestic help, Society staff,
+  Blocked; search by name, phone or code; type filter; attendance CSV for a month; the secretary adds
+  society staff (designation, shift, salary, dates).
+- **A person** (`/staff/:id`, anyone who may see them): photo, state with the block or rejection reason,
+  entry code; details (ID last 4, employment, who added and verified); the flats they work for (edit or
+  end your own flat's link); visits by month with days and hours; block history. Actions by
+  permission: verify, reject with a reason, block and unblock with a reason, new entry code, edit,
+  photo and ID proof upload, view the ID proof, print the ID card.
+- **Staff at the gate** (`/gate/staff`, `STAFF.ENTRY.VIEW`): a 6-digit code field (looks up as soon as
+  6 digits are typed), **Scan card** with the camera where the browser has `BarcodeDetector` (Chrome,
+  Edge, Android), and search by name; each result says why they may not come in, or offers Check in /
+  Check out; below, who is inside, refreshed every 15 s. The visitor gate links to it with the inside
+  count; guards without the visitor gate get "Staff gate" in the menu.
+- **Dashboard** cards: "Staff to verify" (committee) and "Staff inside" (staff gate). Push taps open the
+  person (`STAFF_VERIFICATION_PENDING`, `_VERIFIED`, `_REJECTED`, `_BLOCKED`) or My staff
+  (`STAFF_ARRIVED`, `STAFF_LEFT`).
+- The ID card prints in a new window: society, photo, name, designation or type, flats, a QR of
+  `STAFF:<societyId>:<code>` and the code in large digits.
+
 ## Pushes
 
 `STAFF_VERIFICATION_PENDING` (COMMITTEE and above), `STAFF_VERIFIED` / `STAFF_REJECTED` (the adding
@@ -189,7 +216,7 @@ entries are their own log; the gate screen shows both side by side in the web.
 |---|---|---|
 | ST1 ✅ | V40: move `StaffMember` out of `society` into `staff`; kinds, registry, photo and ID proof, link-by-phone, work links, verification, block/unblock with history, entry codes, society staff details, settings, pushes, `ModuleDependencyTest` | Tests: residents only on their own flat; duplicate phone links instead of duplicating; verification required/not per setting; rejected/blocked visible with reason; guards never see ID proof or salary; code unique per society and regenerated |
 | ST2 ✅ | V41: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
-| ST3 | Web: "My staff" (add with photo/ID, link existing, work details, end, pushes toggle, attendance); committee Staff directory with verification queue, block/unblock, ID card print; society staff (secretary); gate "Staff" tab (code pad, QR scan, inside now, in/out); dashboard card "Staff inside" for guards | Unit tests, build |
+| ST3 ✅ | Web: "My staff" (add with photo/ID, link existing, work details, end, pushes toggle, attendance); committee Staff directory with verification queue, block/unblock, ID card print; society staff (secretary); gate "Staff" tab (code pad, QR scan, inside now, in/out); dashboard card "Staff inside" for guards | Unit tests, build |
 | ST4 | Postman folder, docs | Full Postman run |
 
 Each step ends with the suite passing and its own commit.
