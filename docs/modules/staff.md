@@ -7,7 +7,9 @@ personal entry code for each person so the guard checks them in and out in secon
 work for get a push. Planned 2026-11-19 (the plan was merged to master with society permissions);
 built on backend branch `feature/staff` off master, steps ST1–ST4 below, then [parking](parking.md).
 Status: **ST1 done 2026-11-22** (registry, V40); **ST2 done 2026-11-22** (gate, V41); **ST3 done
-2026-11-22** (web, branch `feature/staff` in the web repo); ST4 (Postman) to do.
+2026-11-22** (web, branch `feature/staff` in the web repo); **ST4 done 2026-11-22** (Postman folder 24
+"Staff", 57 requests; cleanup is now folder 25). Full newman run on a test server (8081): 571 requests,
+891 assertions, 1 failure, the old one (cleanup can't delete the test resident, who has history).
 
 ## Before
 
@@ -217,7 +219,7 @@ entries are their own log; the gate screen shows both side by side in the web.
 | ST1 ✅ | V40: move `StaffMember` out of `society` into `staff`; kinds, registry, photo and ID proof, link-by-phone, work links, verification, block/unblock with history, entry codes, society staff details, settings, pushes, `ModuleDependencyTest` | Tests: residents only on their own flat; duplicate phone links instead of duplicating; verification required/not per setting; rejected/blocked visible with reason; guards never see ID proof or salary; code unique per society and regenerated |
 | ST2 ✅ | V41: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
 | ST3 ✅ | Web: "My staff" (add with photo/ID, link existing, work details, end, pushes toggle, attendance); committee Staff directory with verification queue, block/unblock, ID card print; society staff (secretary); gate "Staff" tab (code pad, QR scan, inside now, in/out); dashboard card "Staff inside" for guards | Unit tests, build |
-| ST4 | Postman folder, docs | Full Postman run |
+| ST4 ✅ | Postman folder, docs | Full Postman run |
 
 Each step ends with the suite passing and its own commit.
 
