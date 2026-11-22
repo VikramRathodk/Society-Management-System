@@ -20,6 +20,11 @@ data class SlotReleased(val slotId: Long, val slotNumber: String, val flatId: Lo
 
 data class RequestRejected(val requestId: Long, val flatId: Long, val vehicleType: VehicleType, val reason: String)
 
+data class VehiclePending(val vehicleId: Long, val societyId: Long, val number: String, val flatLabel: String)
+
+// sticker set: approved; reason set: rejected.
+data class VehicleReviewed(val vehicleId: Long, val flatId: Long, val number: String, val sticker: String?, val reason: String?)
+
 // After commit, best-effort: a failed push is logged, never surfaced to whoever acted.
 @Component
 class ParkingNotificationListener(
@@ -33,15 +38,8 @@ class ParkingNotificationListener(
     // To everyone who allots slots in the society.
     @TransactionalEventListener
     fun onRequested(event: SlotRequested) = safely("requested", event.requestId) {
-        val roles = userRoleRepository.findByUserIds(userRoleRepository.findUserIdsBySocietyIds(listOf(event.societyId)))
-        val managers = roles.groupBy { it.user.id!! }
-            .filter { (userId, userRoles) ->
-                accessService.accessFor(userId, userRoles.map { it.toGrant() })
-                    .canSocietyWide(Permissions.PARKING_SLOT_MANAGE, event.societyId)
-            }
-            .keys
         send(
-            managers,
+            holders(event.societyId, Permissions.PARKING_SLOT_MANAGE),
             title = "Parking request",
             body = "${event.flatLabel} asks for a ${typeName(event.vehicleType)} slot (number ${event.position} in the queue)",
             data = mapOf("type" to "PARKING_REQUEST_RECEIVED", "requestId" to event.requestId.toString()),
@@ -78,6 +76,37 @@ class ParkingNotificationListener(
             body = "Your ${typeName(event.vehicleType)} slot request: ${event.reason}",
             data = mapOf("type" to "PARKING_REQUEST_REJECTED", "requestId" to event.requestId.toString()),
         )
+    }
+
+    // To everyone who approves vehicles in the society.
+    @TransactionalEventListener
+    fun onVehiclePending(event: VehiclePending) = safely("vehicle pending", event.vehicleId) {
+        send(
+            holders(event.societyId, Permissions.PARKING_VEHICLE_APPROVE),
+            title = "Vehicle to approve",
+            body = "${event.number} for flat ${event.flatLabel}",
+            data = mapOf("type" to "VEHICLE_PENDING", "vehicleId" to event.vehicleId.toString()),
+        )
+    }
+
+    @TransactionalEventListener
+    fun onVehicleReviewed(event: VehicleReviewed) = safely("vehicle reviewed", event.vehicleId) {
+        val approved = event.sticker != null
+        send(
+            residentsOf(event.flatId),
+            title = if (approved) "Vehicle approved" else "Vehicle not approved",
+            body = if (approved) "${event.number}: your sticker number is ${event.sticker}" else "${event.number}: ${event.reason}",
+            data = mapOf("type" to if (approved) "VEHICLE_APPROVED" else "VEHICLE_REJECTED", "vehicleId" to event.vehicleId.toString()),
+        )
+    }
+
+    private fun holders(societyId: Long, permission: String): Set<Long> {
+        val roles = userRoleRepository.findByUserIds(userRoleRepository.findUserIdsBySocietyIds(listOf(societyId)))
+        return roles.groupBy { it.user.id!! }
+            .filter { (userId, userRoles) ->
+                accessService.accessFor(userId, userRoles.map { it.toGrant() }).canSocietyWide(permission, societyId)
+            }
+            .keys
     }
 
     private fun residentsOf(flatId: Long) = userRoleRepository.findByFlatId(flatId).map { it.user.id!! }.toSet()

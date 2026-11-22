@@ -24,6 +24,9 @@ import org.devvikram.societymanagement.parking.service.RequestView
 import org.devvikram.societymanagement.parking.service.SlotFilter
 import org.devvikram.societymanagement.parking.service.SlotState
 import org.devvikram.societymanagement.parking.service.SlotView
+import org.devvikram.societymanagement.parking.service.VehicleService
+import org.devvikram.societymanagement.parking.dto.VehicleResponse
+import org.devvikram.societymanagement.parking.dto.VehicleView
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.AccessDeniedException
@@ -45,6 +48,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class ParkingController(
     private val parkingService: ParkingService,
+    private val vehicleService: VehicleService,
     private val accessService: AccessService,
 ) {
     // ---- Slots ----
@@ -170,6 +174,10 @@ class ParkingController(
             slots = parking.current.map { SlotResponse.from(it, labels, names) },
             past = parking.past.map { (a, slot) -> AllotmentResponse.from(a, labels, names, slot.slotNumber) },
             requests = parking.requests.map { RequestResponse.from(it, labels, names) },
+            vehicles = vehicleService.ofFlat(flatId).let { list ->
+                val slots = vehicleService.slotNumbers(list.mapNotNull { it.slotId })
+                list.map { VehicleResponse.from(it, VehicleView.FLAT, labels, slots) }
+            },
         )
     }
 
@@ -215,12 +223,16 @@ class ParkingController(
 
     // ---- Export ----
 
-    // what=allotments: every allotment, current and past (vehicles and violations come with their steps).
+    // what=allotments: every allotment, current and past; what=vehicles: every vehicle, removed included.
     @GetMapping("/api/societies/{societyId}/parking/export")
     @RequiresPermission(Permissions.PARKING_ADMIN_EXPORT)
     fun export(@PathVariable societyId: Long, @RequestParam(defaultValue = "allotments") what: String): ResponseEntity<ByteArray> {
         requireSocietyWide(Permissions.PARKING_ADMIN_EXPORT, societyId)
-        require(what == "allotments") { "what must be allotments" }
+        when (what) {
+            "allotments" -> Unit
+            "vehicles" -> return exportVehicles(societyId)
+            else -> throw IllegalArgumentException("what must be allotments or vehicles")
+        }
         val slots = parkingService.slots(societyId, SlotFilter())
         val rows = slots.flatMap { v -> parkingService.history(v.slot.id!!).map { v.slot to it } }
         val labels = parkingService.flatLabels(rows.map { it.second.flatId })
@@ -231,6 +243,19 @@ class ParkingController(
             },
         )
         return Csv.download("parking-allotments-$societyId.csv", csv)
+    }
+
+    private fun exportVehicles(societyId: Long): ResponseEntity<ByteArray> {
+        val vehicles = vehicleService.list(societyId, null, null)
+        val labels = parkingService.flatLabels(vehicles.map { it.flatId })
+        val slots = vehicleService.slotNumbers(vehicles.mapNotNull { it.slotId })
+        val csv = Csv.write(
+            listOf("number", "type", "make", "model", "colour", "flat", "slot", "sticker", "status"),
+            vehicles.map {
+                listOf(it.registrationNumber, it.vehicleType, it.make, it.model, it.colour, labels[it.flatId], it.slotId?.let(slots::get), it.stickerNumber, it.status)
+            },
+        )
+        return Csv.download("parking-vehicles-$societyId.csv", csv)
     }
 
     // ---- Helpers ----

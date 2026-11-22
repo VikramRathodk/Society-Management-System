@@ -79,6 +79,7 @@ class ParkingService(
     private val slotRepository: ParkingSlotRepository,
     private val allotmentRepository: ParkingAllotmentRepository,
     private val requestRepository: ParkingRequestRepository,
+    private val vehicleService: VehicleService,
     private val societyService: SocietyService,
     private val flatService: FlatService,
     private val settings: SocietySettingsService,
@@ -235,6 +236,7 @@ class ParkingService(
         allotment.releasedBy = userId
         allotment.releasedAt = Instant.now()
         allotment.surrendered = surrendered
+        vehicleService.unlinkSlot(slot.id!!)
         return allotmentRepository.save(allotment)
     }
 

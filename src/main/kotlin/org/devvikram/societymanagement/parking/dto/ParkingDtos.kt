@@ -173,4 +173,6 @@ data class FlatParkingResponse(
     val slots: List<SlotResponse>,
     val past: List<AllotmentResponse>,
     val requests: List<RequestResponse>,
+    // Registered, waiting and rejected (removed ones are left out).
+    val vehicles: List<VehicleResponse>,
 )

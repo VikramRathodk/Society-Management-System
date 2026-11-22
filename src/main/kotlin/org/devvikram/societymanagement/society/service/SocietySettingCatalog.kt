@@ -106,6 +106,8 @@ object SocietySettingKeys {
     const val MAX_STAFF_PER_FLAT = "maxStaffPerFlat"
     const val MAX_CAR_SLOTS_PER_FLAT = "maxCarSlotsPerFlat"
     const val MAX_BIKE_SLOTS_PER_FLAT = "maxBikeSlotsPerFlat"
+    const val MAX_VEHICLES_PER_FLAT = "maxVehiclesPerFlat"
+    const val VEHICLE_APPROVAL_REQUIRED = "vehicleApprovalRequired"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -374,6 +376,25 @@ object SocietySettingCatalog {
             defaultValue = "2",
             min = 0,
             max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_VEHICLES_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most vehicles per flat",
+            description = "Registered vehicles of a flat, approved or waiting for approval. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "4",
+            min = 0,
+            max = 50,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VEHICLE_APPROVAL_REQUIRED,
+            group = SettingGroup.PARKING,
+            label = "Vehicles need committee approval",
+            description = "On: a vehicle a resident registers gets its sticker number once a committee member " +
+                "approves it. Off: it gets one straight away.",
+            type = SettingType.BOOLEAN,
+            defaultValue = "true",
         ),
     )
 
