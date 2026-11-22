@@ -226,7 +226,11 @@ class MaintenanceCheckoutService(
 
     private fun problem(order: MaintenanceOnlineOrder, paymentId: String, message: String): OnlineCapture {
         log.warn("Online maintenance payment {} not recorded: {}", paymentId, message)
-        if (order.status != OnlineOrderStatus.PAID) order.status = OnlineOrderStatus.PROBLEM
+        // The money for a PROBLEM order is refunded against this payment; a paid order keeps its own.
+        if (order.status != OnlineOrderStatus.PAID) {
+            order.status = OnlineOrderStatus.PROBLEM
+            order.paymentId = paymentId
+        }
         order.error = message.take(500)
         order.updatedAt = Instant.now()
         orders.save(order)

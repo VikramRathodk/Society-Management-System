@@ -145,12 +145,18 @@ class GatewayRefundService(
         return execute(refund, userId)
     }
 
+    // Razorpay is asked first: if it refuses, nothing here has changed.
     private fun execute(refund: GatewayRefund, userId: Long): GatewayRefund {
-        var reverse = false
+        val transfer = if (refund.kind == GatewayRefundKind.PAYMENT) transfers.findByOrder(refund.onlineOrderId) else null
+        val reverse = transfer?.status == TransferStatus.CREATED || transfer?.status == TransferStatus.PROCESSED
+        refund.razorpayRefundId = try {
+            client.refund(refund.gatewayPaymentId, paise(refund.amount), reverse, mapOf("refundId" to refund.id.toString(), "societyId" to refund.societyId.toString()))
+        } catch (e: RazorpayApiException) {
+            throw ConflictException("Razorpay refused the refund: ${e.message}")
+        }
         if (refund.kind == GatewayRefundKind.PAYMENT) {
-            val transfer = transfers.findByOrder(refund.onlineOrderId)
             when (transfer?.status) {
-                TransferStatus.CREATED, TransferStatus.PROCESSED -> reverse = true
+                TransferStatus.CREATED, TransferStatus.PROCESSED -> {}
                 TransferStatus.PENDING, TransferStatus.FAILED -> {
                     transfer.status = TransferStatus.FAILED
                     transfer.error = "Refunded before it was transferred"
@@ -171,11 +177,6 @@ class GatewayRefundService(
             order.error = "Refunded: ${refund.reason}".take(500)
             order.updatedAt = Instant.now()
             orders.save(order)
-        }
-        refund.razorpayRefundId = try {
-            client.refund(refund.gatewayPaymentId, paise(refund.amount), reverse, mapOf("refundId" to refund.id.toString(), "societyId" to refund.societyId.toString()))
-        } catch (e: RazorpayApiException) {
-            throw ConflictException("Razorpay refused the refund: ${e.message}")
         }
         refund.status = GatewayRefundStatus.REQUESTED
         refund.updatedAt = Instant.now()
