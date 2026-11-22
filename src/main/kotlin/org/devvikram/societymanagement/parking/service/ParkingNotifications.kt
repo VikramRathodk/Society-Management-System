@@ -133,15 +133,21 @@ class ParkingNotificationListener(
     // The committee always; the matched flat too. Reporters stay anonymous to the flat.
     @TransactionalEventListener
     fun onViolationReported(event: ViolationReported) = safely("violation", event.violationId) {
+        // audience tells the app where to open: the committee's reports, or the flat's own parking.
         val data = mapOf("type" to "PARKING_VIOLATION_REPORTED", "violationId" to event.violationId.toString())
         val deciders = holders(event.societyId, Permissions.PARKING_VIOLATION_DECIDE)
-        send(deciders, title = "Wrong parking reported", body = "${event.number}: ${ViolationService.label(event.kind)}", data = data)
+        send(
+            deciders,
+            title = "Wrong parking reported",
+            body = "${event.number}: ${ViolationService.label(event.kind)}",
+            data = data + ("audience" to "COMMITTEE"),
+        )
         event.flatId?.let { flatId ->
             send(
                 residentsOf(flatId) - deciders,
                 title = "Your vehicle was reported",
                 body = "${event.number}: ${ViolationService.label(event.kind)}. You can reply before the committee decides.",
-                data = data,
+                data = data + ("audience" to "FLAT"),
             )
         }
     }

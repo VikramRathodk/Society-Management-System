@@ -7,8 +7,10 @@ can fine. Planned 2026-11-19, built after [staff](staff.md) on backend branch `f
 master; build steps PK1–PK6 below. A **paid module** (Standard and Premium).
 Status: **PK1 done 2026-11-22** (slots, allotment, waitlist, V42); **PK2 done 2026-11-22** (vehicles,
 stickers, gate search, V43); **PK3 done 2026-11-22** (slot charges on the bill, one-off flat charges,
-finance ledgers, V44); **PK4 done 2026-11-22** (visitor parking, overstay, violations, V45); PK5 (web)
-and PK6 (Postman) to do.
+finance ledgers, V44); **PK4 done 2026-11-22** (visitor parking, overstay, violations, V45); **PK5 done
+2026-11-22** (web, branch `feature/parking`); **PK6 done 2026-11-22** (Postman folder 25 "Parking", 48
+requests; cleanup is now 26; full run on a test server: 619 requests, 963 assertions, 1 failure, the old
+one).
 
 ## Before
 
@@ -199,6 +201,27 @@ Suspended subscription: `PARKING.VIOLATION.CREATE` and `PARKING.VISITOR.UPDATE` 
   Pushes `PARKING_VIOLATION_REPORTED` (committee, and the matched flat without the reporter) and
   `PARKING_VIOLATION_DECIDED` (the flat, for a warning or a fine).
 - `…/parking/export?what=violations` (CSV with the reporter, for the committee).
+- `PARKING_VIOLATION_REPORTED` carries `audience` (`COMMITTEE` | `FLAT`) so the app opens the right page.
+
+## Web (PK5, as built)
+
+All behind the `PARKING` plan module (hidden and 402-guarded on plans without it).
+
+- **Parking** (`/parking`, `PARKING.ADMIN.VIEW`): tabs Slots (tiles by area: free, allotted with the flat,
+  visitor, out of use; a menu per slot to allot, release, see the history, edit, take out of use or
+  delete; **Add slots**, one or a numbered range), Waitlist (by position, allot to a free slot of the type
+  — covered first when preferred — or reject with a reason), Vehicles (to approve by default, with the RC;
+  approve gives the sticker, reject with a reason), Reports (open by default, with the photo, the flat's
+  reply and earlier offences; decide dismiss / warn / fine). Export menu: allotments, vehicles, reports.
+- **My parking** (`/my-parking`, residents with a flat): slots (give up), requests with the place in the
+  queue (withdraw), vehicles (register with the RC and slot, change, remove), reports about the flat's
+  vehicles (reply once), and "Report wrong parking".
+- **Parking at the gate** (`/gate/parking`, `PARKING.GATE.VIEW`): vehicle search by any part of the number
+  ("Not registered" offers a report), visitor slots with who is in them, overstays highlighted, Free.
+- **Visitor log**: optional vehicle number and, with `PARKING.VISITOR.UPDATE`, a free visitor slot; the
+  visitor is parked right after being logged (best effort).
+- Dashboard cards "Vehicles to approve" and "Open parking reports" (committee); push taps open the waitlist,
+  vehicles, reports, My parking or the parking gate.
 
 ## Pushes
 
@@ -242,8 +265,8 @@ uses `parking`. `subscription` only gains the `PARKING` module code.
 | PK2 ✅ | V43: vehicle registry, approval, stickers, link to the flat's slot, gate search by partial number, CSV | Tests: number normalised and unique among active vehicles; sticker numbers per society; approval off per setting; guards see flat/slot/sticker only |
 | PK3 ✅ | V44: maintenance flat charges and the bill line hook; slot charges at issue (per-slot / setting, free slots, cycle months), one-off charges billed once; finance accounts and postings | Tests: lines on issue only for current allotments; free slots skip the cheapest; a charge is billed once and frees on a cancelled bill; postings to Parking income / Fines |
 | PK4 ✅ | V45: visitor vehicle number and visitor slots, freed on exit (event), overstay job with pushes and optional hourly charge; violations: report with photo, flat match, reply, dismiss/warn/fine → flat charge, offence count | Tests: a slot holds one visitor; exit frees it; overstay pushed once, charge per started hour; fine lands on the next bill; reply only by the matched flat; gate actions allowed while suspended |
-| PK5 | Web: Parking (slot map/grid by area with free/allotted, bulk add, allot from the waitlist, history), "My parking" (slots, request, vehicles, charges, reports), vehicle approvals, gate "Vehicle search" and visitor slot picker in the visitor log, violations (report with photo, decide) | Unit tests, build |
-| PK6 | Postman folder, docs | Full Postman run |
+| PK5 ✅ | Web: Parking (slot map/grid by area with free/allotted, bulk add, allot from the waitlist, history), "My parking" (slots, request, vehicles, charges, reports), vehicle approvals, gate "Vehicle search" and visitor slot picker in the visitor log, violations (report with photo, decide) | Unit tests, build |
+| PK6 ✅ | Postman folder, docs | Full Postman run |
 
 Each step ends with the suite passing and its own commit.
 
