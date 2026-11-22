@@ -63,6 +63,7 @@ class FakeRazorpayClient : RazorpayClient {
 @SpringBootTest(
     properties = [
         "app.billing.enabled=true",
+        "app.billing.default-plan=STANDARD",
         "app.razorpay.key-id=rzp_test_key",
         "app.razorpay.key-secret=test_key_secret",
         "app.razorpay.webhook-secret=test_webhook_secret",

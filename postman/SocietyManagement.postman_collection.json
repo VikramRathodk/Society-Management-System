@@ -16095,7 +16095,7 @@
     },
     {
       "name": "22. Subscription & billing",
-      "description": "Platform billing (module 30). Run against a backend with billing switched off (the default, BILLING_ENABLED unset): trials are started here explicitly. The main society gets a Basic trial (paid modules answer 402), then Premium. A second society on a no-trial plan is invoiced, part paid, credited and paid. Razorpay order creation answers 409 without RAZORPAY_KEY_ID/SECRET; signed webhooks need RAZORPAY_WEBHOOK_SECRET equal to the razorpayWebhookSecret variable (otherwise they are refused and the tests accept that). Suspension by date is covered by the backend tests.",
+      "description": "Platform billing (module 30). Run against a backend with billing switched off (the default, BILLING_ENABLED unset): subscriptions are started here explicitly (there is no free trial). The main society starts on Basic (paid modules answer 402); its plan change to Premium applies with the first invoice, issued at once. A second society on the Postman plan is invoiced, part paid, credited and paid. Razorpay order creation answers 409 without RAZORPAY_KEY_ID/SECRET; signed webhooks need RAZORPAY_WEBHOOK_SECRET equal to the razorpayWebhookSecret variable (otherwise they are refused and the tests accept that). Suspension by date is covered by the backend tests.",
       "item": [
         {
           "name": "Plans on offer (any signed-in user)",
@@ -16180,7 +16180,7 @@
           ]
         },
         {
-          "name": "Super admin creates a plan without a trial",
+          "name": "Super admin creates a plan",
           "request": {
             "method": "POST",
             "header": [],
@@ -16197,7 +16197,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"description\": \"Made by the Postman run\",\n  \"priceMonthly\": 120,\n  \"priceYearly\": 1200,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"trialDays\": 0,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": true,\n  \"sortOrder\": 99\n}",
+              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"description\": \"Made by the Postman run\",\n  \"priceMonthly\": 120,\n  \"priceYearly\": 1200,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": true,\n  \"sortOrder\": 99\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -16214,7 +16214,6 @@
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "const p = pm.response.json();",
                   "pm.test(\"modules kept\", () => pm.expect(p.modules).to.have.members([\"MAINTENANCE\", \"FINANCE\"]));",
-                  "pm.test(\"no trial\", () => pm.expect(p.trialDays).to.eql(0));",
                   "if (pm.response.code === 201) pm.collectionVariables.set(\"subPlanId\", p.id);"
                 ]
               }
@@ -16286,7 +16285,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"priceMonthly\": 100,\n  \"priceYearly\": 1000,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"trialDays\": 0,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": true,\n  \"sortOrder\": 99\n}",
+              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"priceMonthly\": 100,\n  \"priceYearly\": 1000,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": true,\n  \"sortOrder\": 99\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -16386,7 +16385,7 @@
           ]
         },
         {
-          "name": "Super admin starts the society's trial on Basic",
+          "name": "Super admin starts the society's subscription on Basic",
           "request": {
             "method": "POST",
             "header": [],
@@ -16419,7 +16418,7 @@
                 "exec": [
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "const s = pm.response.json();",
-                  "pm.test(\"on a Basic trial\", () => { pm.expect(s.status).to.eql(\"TRIAL\"); pm.expect(s.plan.code).to.eql(\"BASIC\"); pm.expect(s.trialEndsOn).to.be.a(\"string\"); });",
+                  "pm.test(\"active on Basic\", () => { pm.expect(s.status).to.eql(\"ACTIVE\"); pm.expect(s.plan.code).to.eql(\"BASIC\"); pm.expect(s).to.not.have.property(\"trialEndsOn\"); });",
                   "pm.test(\"history starts\", () => pm.expect(s.events[0].kind).to.eql(\"STARTED\"));"
                 ]
               }
@@ -16852,7 +16851,7 @@
           ]
         },
         {
-          "name": "During a trial a plan change applies at once (Premium)",
+          "name": "A plan change while the first invoice is due applies at once (Premium)",
           "request": {
             "method": "PATCH",
             "header": [],
@@ -17193,7 +17192,7 @@
           ]
         },
         {
-          "name": "Starts on the Postman plan: no trial, active at once",
+          "name": "Starts on the Postman plan, active at once",
           "request": {
             "method": "POST",
             "header": [],
@@ -18291,7 +18290,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"priceMonthly\": 100,\n  \"priceYearly\": 1000,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"trialDays\": 0,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": false,\n  \"sortOrder\": 99\n}",
+              "raw": "{\n  \"code\": \"PM_{{subStamp}}\",\n  \"name\": \"Postman {{subStamp}}\",\n  \"priceMonthly\": 100,\n  \"priceYearly\": 1000,\n  \"includedFlats\": 2,\n  \"maxFlats\": 2,\n  \"recommendedFromFlats\": 1,\n  \"modules\": [\n    \"MAINTENANCE\",\n    \"FINANCE\"\n  ],\n  \"active\": false,\n  \"sortOrder\": 99\n}",
               "options": {
                 "raw": {
                   "language": "json"

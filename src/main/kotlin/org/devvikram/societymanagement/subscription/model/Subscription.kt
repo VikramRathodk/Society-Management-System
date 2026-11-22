@@ -48,9 +48,6 @@ class Plan(
     @Column(name = "max_flats")
     var maxFlats: Int?,
 
-    @Column(name = "trial_days", nullable = false)
-    var trialDays: Int,
-
     // Comma-separated PlanModule names.
     @Column(nullable = false)
     var modules: String,
@@ -96,9 +93,9 @@ class Plan(
 
 enum class BillingCycle { MONTHLY, YEARLY }
 
-// TRIAL → ACTIVE → PAST_DUE (an invoice overdue) → SUSPENDED (unpaid after the grace period) → ACTIVE when
+// ACTIVE → PAST_DUE (an invoice overdue) → SUSPENDED (unpaid after the grace period) → ACTIVE when
 // paid; CANCELLED when the society leaves.
-enum class SubscriptionStatus { TRIAL, ACTIVE, PAST_DUE, SUSPENDED, CANCELLED }
+enum class SubscriptionStatus { ACTIVE, PAST_DUE, SUSPENDED, CANCELLED }
 
 @Entity
 @Table(name = "subscription")
@@ -135,9 +132,6 @@ class Subscription(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null
-
-    @Column(name = "trial_ends_on")
-    var trialEndsOn: LocalDate? = null
 
     @Column(name = "pending_plan_id")
     var pendingPlanId: Long? = null

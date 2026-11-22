@@ -13,10 +13,11 @@ import org.devvikram.societymanagement.subscription.dto.PlanRecommendationRespon
 import org.devvikram.societymanagement.subscription.dto.PlanRequest
 import org.devvikram.societymanagement.subscription.dto.PlanResponse
 import org.devvikram.societymanagement.subscription.dto.StartAllResponse
-import org.devvikram.societymanagement.subscription.dto.StartTrialRequest
+import org.devvikram.societymanagement.subscription.dto.StartSubscriptionRequest
 import org.devvikram.societymanagement.subscription.dto.SubscriptionResponse
 import org.devvikram.societymanagement.subscription.dto.SubscriptionAccessResponse
 import org.devvikram.societymanagement.subscription.model.PlanModule
+import org.devvikram.societymanagement.subscription.service.InvoiceService
 import org.devvikram.societymanagement.subscription.service.SubscriptionGate
 import org.devvikram.societymanagement.subscription.service.SubscriptionService
 import org.springframework.http.HttpStatus
@@ -32,7 +33,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 // Platform billing (SUPER_ADMIN: PLATFORM.BILLING.VIEW / UPDATE): plans, every subscription, starting
-// trials, plan changes, discounts, cancelling. A society's own subscription (SECRETARY and above:
+// subscriptions, plan changes, discounts, cancelling. A society's own subscription (SECRETARY and above:
 // SOCIETY.SUBSCRIPTION.VIEW / UPDATE): read it, set the billing contact, ask for a change.
 @RestController
 class SubscriptionController(
@@ -40,6 +41,7 @@ class SubscriptionController(
     private val societyService: SocietyService,
     private val accessService: AccessService,
     private val gate: SubscriptionGate,
+    private val invoiceService: InvoiceService,
 ) {
     // ---- Plans ----
 
@@ -81,7 +83,7 @@ class SubscriptionController(
         return subscriptionService.all().map { SubscriptionResponse.from(it, names[it.subscription.societyId]) }
     }
 
-    // Starts the trial for every live society without a subscription (billing switched on).
+    // Starts the subscription for every live society without a subscription (billing switched on).
     @PostMapping("/api/platform/subscriptions/start-all")
     fun startAll(): StartAllResponse {
         val access = platform(Permissions.PLATFORM_BILLING_UPDATE)
@@ -90,10 +92,10 @@ class SubscriptionController(
 
     @PostMapping("/api/societies/{societyId}/subscription")
     @ResponseStatus(HttpStatus.CREATED)
-    fun start(@PathVariable societyId: Long, @RequestBody(required = false) request: StartTrialRequest?): SubscriptionResponse {
+    fun start(@PathVariable societyId: Long, @RequestBody(required = false) request: StartSubscriptionRequest?): SubscriptionResponse {
         val access = platform(Permissions.PLATFORM_BILLING_UPDATE)
-        val r = request ?: StartTrialRequest()
-        subscriptionService.startTrial(societyId, r.planId, r.cycle, access.userId)
+        val r = request ?: StartSubscriptionRequest()
+        subscriptionService.startSubscription(societyId, r.planId, r.cycle, access.userId)
         return view(societyId)
     }
 
@@ -101,6 +103,8 @@ class SubscriptionController(
     fun changePlan(@PathVariable societyId: Long, @RequestBody request: ChangePlanRequest): SubscriptionResponse {
         val access = platform(Permissions.PLATFORM_BILLING_UPDATE)
         subscriptionService.changePlan(societyId, request.planId, request.cycle, access.userId)
+        // Leaving a free plan makes the first paid period due today: invoice it now, not at the next run.
+        invoiceService.issueDue(societyId, access.userId, subscriptionService.today())
         return view(societyId)
     }
 
@@ -156,14 +160,13 @@ class SubscriptionController(
             throw AccessDeniedException("You are not a member of this society")
         }
         val state = gate.stateOf(societyId)
-            ?: return SubscriptionAccessResponse(false, null, null, PAID_MODULES, false, null, null, null, null, null)
+            ?: return SubscriptionAccessResponse(false, null, null, PAID_MODULES, false, null, null, null, null)
         return SubscriptionAccessResponse(
             billing = true,
             status = state.status,
             planName = state.plan.name,
             modules = PAID_MODULES.filter(state.plan::includes).toSet(),
             readOnly = state.readOnly,
-            trialEndsOn = subscriptionService.view(societyId)?.subscription?.trialEndsOn,
             overdueInvoiceId = state.overdue?.id,
             overdueInvoiceNumber = state.overdue?.number,
             overdueBalance = state.overdue?.balance,

@@ -26,7 +26,6 @@ data class PlanRequest(
     val extraFlatMonthly: BigDecimal? = null,
     val extraFlatYearly: BigDecimal? = null,
     val maxFlats: Int? = null,
-    val trialDays: Int = 30,
     val modules: Set<PlanModule> = emptySet(),
     val active: Boolean = true,
     val sortOrder: Int = 0,
@@ -37,7 +36,7 @@ data class PlanRequest(
         code = code!!, name = name!!, description = description,
         priceMonthly = priceMonthly!!, priceYearly = priceYearly!!,
         includedFlats = includedFlats, extraFlatMonthly = extraFlatMonthly, extraFlatYearly = extraFlatYearly,
-        maxFlats = maxFlats, trialDays = trialDays, modules = modules, active = active, sortOrder = sortOrder,
+        maxFlats = maxFlats, modules = modules, active = active, sortOrder = sortOrder,
         featured = featured, recommendedFromFlats = recommendedFromFlats,
     )
 }
@@ -53,7 +52,6 @@ data class PlanResponse(
     val extraFlatMonthly: BigDecimal?,
     val extraFlatYearly: BigDecimal?,
     val maxFlats: Int?,
-    val trialDays: Int,
     val modules: Set<PlanModule>,
     val active: Boolean,
     val sortOrder: Int,
@@ -65,7 +63,7 @@ data class PlanResponse(
             id = p.id!!, code = p.code, name = p.name, description = p.description,
             priceMonthly = p.priceMonthly, priceYearly = p.priceYearly,
             includedFlats = p.includedFlats, extraFlatMonthly = p.extraFlatMonthly, extraFlatYearly = p.extraFlatYearly,
-            maxFlats = p.maxFlats, trialDays = p.trialDays, modules = p.moduleSet, active = p.active, sortOrder = p.sortOrder,
+            maxFlats = p.maxFlats, modules = p.moduleSet, active = p.active, sortOrder = p.sortOrder,
             featured = p.featured, recommendedFromFlats = p.recommendedFromFlats,
         )
     }
@@ -98,7 +96,7 @@ data class PlanRecommendationResponse(
     }
 }
 
-data class StartTrialRequest(val planId: Long? = null, val cycle: BillingCycle = BillingCycle.MONTHLY)
+data class StartSubscriptionRequest(val planId: Long? = null, val cycle: BillingCycle = BillingCycle.MONTHLY)
 
 data class ChangePlanRequest(val planId: Long? = null, val cycle: BillingCycle? = null, val note: String? = null)
 
@@ -125,7 +123,6 @@ data class SubscriptionResponse(
     val plan: PlanResponse,
     val cycle: BillingCycle,
     val status: SubscriptionStatus,
-    val trialEndsOn: LocalDate?,
     val currentPeriodStart: LocalDate,
     val currentPeriodEnd: LocalDate,
     val nextInvoiceOn: LocalDate,
@@ -150,7 +147,6 @@ data class SubscriptionResponse(
             plan = PlanResponse.from(v.plan),
             cycle = v.subscription.cycle,
             status = v.subscription.status,
-            trialEndsOn = v.subscription.trialEndsOn,
             currentPeriodStart = v.subscription.currentPeriodStart,
             currentPeriodEnd = v.subscription.currentPeriodEnd,
             nextInvoiceOn = v.subscription.nextInvoiceOn,
@@ -177,7 +173,6 @@ data class SubscriptionAccessResponse(
     // The paid modules the society may use (ALL expanded); core modules are always on.
     val modules: Set<PlanModule>,
     val readOnly: Boolean,
-    val trialEndsOn: LocalDate?,
     val overdueInvoiceId: Long?,
     val overdueInvoiceNumber: String?,
     val overdueBalance: BigDecimal?,
