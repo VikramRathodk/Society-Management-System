@@ -60,6 +60,8 @@ interface ParkingAllotmentRepository {
     fun findBySlot(slotId: Long): List<ParkingAllotment>
     fun findByFlat(flatId: Long): List<ParkingAllotment>
     fun findCurrentBySlots(slotIds: Collection<Long>): List<ParkingAllotment>
+    // Every allotment of these slots, current and past.
+    fun findBySlots(slotIds: Collection<Long>): List<ParkingAllotment>
     fun existsForSlot(slotId: Long): Boolean
 }
 
@@ -71,6 +73,8 @@ interface ParkingAllotmentJpaRepository : JpaRepository<ParkingAllotment, Long> 
     fun findByFlatIdOrderByFromDateAscIdAsc(flatId: Long): List<ParkingAllotment>
 
     fun findBySlotIdInAndToDateIsNull(slotIds: Collection<Long>): List<ParkingAllotment>
+
+    fun findBySlotIdIn(slotIds: Collection<Long>): List<ParkingAllotment>
 
     fun existsBySlotId(slotId: Long): Boolean
 }
@@ -87,6 +91,9 @@ class ParkingAllotmentRepositoryImpl(private val jpa: ParkingAllotmentJpaReposit
 
     override fun findCurrentBySlots(slotIds: Collection<Long>): List<ParkingAllotment> =
         if (slotIds.isEmpty()) emptyList() else jpa.findBySlotIdInAndToDateIsNull(slotIds)
+
+    override fun findBySlots(slotIds: Collection<Long>): List<ParkingAllotment> =
+        if (slotIds.isEmpty()) emptyList() else jpa.findBySlotIdIn(slotIds)
 
     override fun existsForSlot(slotId: Long): Boolean = jpa.existsBySlotId(slotId)
 }

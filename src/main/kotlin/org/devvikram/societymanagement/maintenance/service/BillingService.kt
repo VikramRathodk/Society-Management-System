@@ -38,6 +38,9 @@ class BillingService(
     private val cycleRepository: MaintenanceCycleRepository,
     private val billRepository: MaintenanceBillRepository,
     private val creditService: CreditService,
+    private val flatChargeService: FlatChargeService,
+    // Other modules' recurring lines (parking slots); none when no such module is present.
+    private val contributors: List<BillLineContributor>,
     private val flatRepository: FlatRepository,
     private val societyRepository: SocietyRepository,
     private val userRepository: UserRepository,
@@ -57,7 +60,7 @@ class BillingService(
     fun preview(societyId: Long, period: BillingPeriod): BillingPlan {
         period.validate()
         requireFree(societyId, period)
-        return plan(societyId, period.start)
+        return plan(societyId, period)
     }
 
     // Creates the cycle and one bill per flat in one transaction. The society row stays locked until
@@ -67,7 +70,7 @@ class BillingService(
         period.validate()
         cycleRepository.lockSociety(societyId)
         requireFree(societyId, period)
-        val billingPlan = plan(societyId, period.start)
+        val billingPlan = plan(societyId, period)
         require(billingPlan.problems.isEmpty()) {
             "Some flats cannot be billed: " +
                 billingPlan.problems.take(PROBLEMS_SHOWN).joinToString("; ") { "${it.flat.wing.name}-${it.flat.flatNumber}: ${it.message}" } +
@@ -83,6 +86,9 @@ class BillingService(
         val prefix = period.start.format(BILL_NUMBER_MONTH)
         val saved = billRepository.saveAll(
             billingPlan.bills.mapIndexed { index, draft -> newBill(cycle, draft, "%s-%04d".format(prefix, index + 1)) }
+        )
+        flatChargeService.markBilled(
+            saved.flatMap { bill -> bill.lines.mapNotNull { line -> line.flatChargeId?.let { it to bill.id!! } } }.toMap()
         )
         events.publishEvent(
             MaintenanceBillsIssued(
@@ -100,7 +106,7 @@ class BillingService(
 
     private fun issued(bill: MaintenanceBill) = IssuedBill(
         bill.id!!, bill.flat.id!!, bill.flat.flatNumber, bill.total,
-        bill.lines.map { IssuedLine(it.headName, it.calcType, it.amount) },
+        bill.lines.map { IssuedLine(it.headName, it.calcType, it.amount, it.chargeKind) },
     )
 
     // Flats with unused credit pay their open bills from it, the new ones included, on the cycle's start.
@@ -190,6 +196,7 @@ class BillingService(
             throw ConflictException("Cycle is ${getCycle(id).status} and cannot be cancelled")
         }
         billRepository.cancelByCycle(id, CANCELLABLE, actor, now, cleanReason)
+        flatChargeService.releaseForBills(bills.map { it.id!! })
         events.publishEvent(
             MaintenanceCycleCancelled(
                 cycleId = id,
@@ -198,7 +205,7 @@ class BillingService(
                 bills = bills.map { bill ->
                     CancelledBill(
                         bill.id!!, bill.flat.id!!, bill.total, writtenOff[bill.id] ?: BigDecimal.ZERO,
-                        bill.lines.map { IssuedLine(it.headName, it.calcType, it.amount) },
+                        bill.lines.map { IssuedLine(it.headName, it.calcType, it.amount, it.chargeKind) },
                     )
                 },
                 releasedCredit = released.groupBy { it.bill.flat.id!! }
@@ -236,8 +243,10 @@ class BillingService(
     fun getBill(id: Long): MaintenanceBill =
         billRepository.findById(id) ?: throw NoSuchElementException("Bill $id not found")
 
-    // Charge heads for every flat, plus late charges on the flat's overdue bills as of the period start.
-    private fun plan(societyId: Long, asOf: LocalDate): BillingPlan {
+    // Charge heads for every flat, plus late charges on the flat's overdue bills as of the period start,
+    // other modules' lines (parking slots) and the flat's waiting one-off charges, in that order.
+    private fun plan(societyId: Long, period: BillingPeriod): BillingPlan {
+        val asOf = period.start
         val settings = configService.settingsOf(societyId)
         val heads = configService.chargeHeads(societyId)
         require(heads.any { it.isActive }) { "Add at least one active charge head before billing" }
@@ -247,20 +256,22 @@ class BillingService(
         val candidates = open.map {
             LateFeeCandidate(it.id!!, it.billNumber, it.flat.id!!, it.cycle.dueDate, it.outstanding, marks[it.id])
         }
-        return BillCalculator.plan(
-            flatRepository.findBySocietyId(societyId),
-            heads,
-            settings.roundToRupee,
-            LateFees.lines(candidates, rule, asOf),
-        )
+        val flats = flatRepository.findBySocietyId(societyId)
+        val extra = listOf(LateFees.lines(candidates, rule, asOf)) +
+            contributors.map { it.linesFor(societyId, flats, period) } +
+            listOf(flatChargeService.pendingLines(societyId))
+        return BillCalculator.plan(flats, heads, settings.roundToRupee, merge(extra))
     }
+
+    private fun merge(parts: List<Map<Long, List<LineDraft>>>): Map<Long, List<LineDraft>> =
+        parts.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten() }
 
     private fun newBill(cycle: MaintenanceCycle, draft: BillDraft, number: String): MaintenanceBill =
         MaintenanceBill(cycle, cycle.society, draft.flat, number, draft.total).also { bill ->
             bill.lines += draft.lines.map {
                 MaintenanceBillLine(
                     bill, it.headName, it.calcType, it.rate, it.quantity, it.amount, it.sortOrder,
-                    it.note, it.sourceBillId, it.chargedThrough,
+                    it.note, it.sourceBillId, it.chargedThrough, it.flatChargeId, it.chargeKind,
                 )
             }
         }

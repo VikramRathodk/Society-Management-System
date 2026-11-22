@@ -108,6 +108,11 @@ object SocietySettingKeys {
     const val MAX_BIKE_SLOTS_PER_FLAT = "maxBikeSlotsPerFlat"
     const val MAX_VEHICLES_PER_FLAT = "maxVehiclesPerFlat"
     const val VEHICLE_APPROVAL_REQUIRED = "vehicleApprovalRequired"
+    const val PARKING_CHARGE_CAR_COVERED = "parkingChargeCarCovered"
+    const val PARKING_CHARGE_CAR_OPEN = "parkingChargeCarOpen"
+    const val PARKING_CHARGE_BIKE = "parkingChargeBike"
+    const val PARKING_CHARGE_OTHER = "parkingChargeOther"
+    const val FREE_SLOTS_PER_FLAT = "freeSlotsPerFlat"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -396,6 +401,34 @@ object SocietySettingCatalog {
             type = SettingType.BOOLEAN,
             defaultValue = "true",
         ),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_CAR_COVERED, "Covered car slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_CAR_OPEN, "Open car slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_BIKE, "Two-wheeler slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_OTHER, "Other vehicle slot (₹ a month)"),
+        SettingDefinition(
+            key = SocietySettingKeys.FREE_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Free slots per flat",
+            description = "This many of each flat's allotted slots, the cheapest first, aren't charged. 0 means " +
+                "every slot is charged.",
+            type = SettingType.INTEGER,
+            defaultValue = "0",
+            min = 0,
+            max = 20,
+        ),
+    )
+
+    // A slot's monthly charge on the maintenance bill when the slot has none of its own.
+    private fun parkingCharge(key: String, label: String) = SettingDefinition(
+        key = key,
+        group = SettingGroup.PARKING,
+        label = label,
+        description = "Added to the maintenance bill for each allotted slot of this kind that has no charge of " +
+            "its own, for every month of the billing cycle. 0 means free.",
+        type = SettingType.INTEGER,
+        defaultValue = "0",
+        min = 0,
+        max = 100_000,
     )
 
     private val byKey = all.associateBy { it.key }

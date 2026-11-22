@@ -85,6 +85,24 @@ count, so cancelling and re-issuing a cycle charges the same late fees again rat
 Cancelling an *older* cycle does not remove late charges already added to later bills; waive those if
 needed.
 
+### Other modules' lines and one-off charges (V44, with parking PK3)
+
+A bill's lines, in order: charge heads, late charges, lines from `BillLineContributor`s (other modules'
+recurring lines; parking adds a `PARKING` line per slot a flat holds on the issue day), then the flat's
+waiting **one-off charges** (`CHARGE` lines). Maintenance never depends on the contributing modules.
+
+- `maintenance_flat_charge`: flat, description, amount, kind (`PARKING_FINE` | `VISITOR_OVERSTAY` |
+  `OTHER`), source module and record (one live charge per source record), status `PENDING` → `BILLED`
+  (with the bill) or `CANCELLED` (with a reason). The next issued cycle bills every pending charge once;
+  cancelling that cycle sets them back to `PENDING` for the next bill. A billed charge isn't cancelled
+  on its own: waive or cancel the bill.
+- Endpoints (`MAINTENANCE.BILL.CREATE`): `GET|POST /api/societies/{id}/maintenance/flat-charges`
+  (`?status=`; a hand-added charge is `OTHER`), `POST /api/maintenance/flat-charges/{id}/cancel {reason}`.
+  Other modules add theirs through `FlatChargeService.add`.
+- Finance credits `PARKING` lines and visitor overstay to **Parking charges** (`PARKING_INCOME`), fines to
+  **Fines & penalties** (`FINES_INCOME`), `OTHER` charges to maintenance income. V44 adds both ledgers to
+  existing charts (under 4100 Maintenance, codes 4130/4140, adopting a same-named ledger if there is one).
+
 ## Opening balances
 
 `POST .../opening-balances` takes `{asOf, dueDate, entries: [{flatId, amount, note?}]}` and creates a

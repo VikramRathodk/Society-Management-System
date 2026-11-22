@@ -6,7 +6,8 @@ on the maintenance bill, visitor parking with overstay alerts, and wrong-parking
 can fine. Planned 2026-11-19, built after [staff](staff.md) on backend branch `feature/parking` off
 master; build steps PK1–PK6 below. A **paid module** (Standard and Premium).
 Status: **PK1 done 2026-11-22** (slots, allotment, waitlist, V42); **PK2 done 2026-11-22** (vehicles,
-stickers, gate search, V43); PK3–PK6 to do.
+stickers, gate search, V43); **PK3 done 2026-11-22** (slot charges on the bill, one-off flat charges,
+finance ledgers, V44); PK4–PK6 to do.
 
 ## Before
 
@@ -155,6 +156,21 @@ Suspended subscription: `PARKING.VIOLATION.CREATE` and `PARKING.VISITOR.UPDATE` 
 - `GET /api/flats/{flatId}/parking` now includes the flat's vehicles (removed ones left out);
   `…/parking/export?what=vehicles` (CSV: number, type, make, model, colour, flat, slot, sticker, status).
 
+## What PK3 does (as built, V44)
+
+- `ParkingBillLines` (a maintenance `BillLineContributor`): every RESIDENT slot a flat holds **on the
+  day the bills are issued** (from ≤ today ≤ to, or no end) adds a line "Parking · slot C-1", type
+  `PARKING`: rate = the slot's `monthlyCharge`, else `parkingChargeCarCovered` / `parkingChargeCarOpen` /
+  `parkingChargeBike` / `parkingChargeOther` (whole rupees, default 0); quantity = the cycle's whole months
+  (a quarterly cycle is 3); note "Covered car slot · 3 months". The preview shows the same lines.
+  `freeSlotsPerFlat` (0) skips the flat's cheapest N slots; a slot costing nothing adds no line.
+- One-off charges (fines in PK4, visitor overstay) go through maintenance's `maintenance_flat_charge`
+  (see [maintenance](maintenance.md#other-modules-lines-and-one-off-charges-v44-with-parking-pk3)): billed
+  once on the next bill, freed again if that cycle is cancelled.
+- Finance: slot lines and overstay → **Parking charges** (`PARKING_INCOME`, 4130); fines → **Fines &
+  penalties** (`FINES_INCOME`, 4140); both are new system ledgers in the default chart and were added to
+  existing charts by V44.
+
 ## Pushes
 
 `PARKING_REQUEST_RECEIVED` (committee), `PARKING_ALLOTTED` / `PARKING_RELEASED` /
@@ -195,7 +211,7 @@ uses `parking`. `subscription` only gains the `PARKING` module code.
 |---|---|---|
 | PK1 ✅ | V42: move `ParkingSlot` into `parking`; slots and bulk create, deactivate, allot/release with history, requests and waitlist, surrender, limits, settings, pushes; `PARKING` plan module (Standard + Premium) | Tests: one current allotment per slot; waitlist order per type; limits per flat; residents only on their own flat; 402 on Basic; old `flat_id` values migrated to allotments |
 | PK2 ✅ | V43: vehicle registry, approval, stickers, link to the flat's slot, gate search by partial number, CSV | Tests: number normalised and unique among active vehicles; sticker numbers per society; approval off per setting; guards see flat/slot/sticker only |
-| PK3 | V44: maintenance flat charges and the bill line hook; slot charges at issue (per-slot / setting, free slots, cycle months), one-off charges billed once; finance accounts and postings | Tests: lines on issue only for current allotments; free slots skip the cheapest; a charge is billed once and frees on a cancelled bill; postings to Parking income / Fines |
+| PK3 ✅ | V44: maintenance flat charges and the bill line hook; slot charges at issue (per-slot / setting, free slots, cycle months), one-off charges billed once; finance accounts and postings | Tests: lines on issue only for current allotments; free slots skip the cheapest; a charge is billed once and frees on a cancelled bill; postings to Parking income / Fines |
 | PK4 | V45: visitor vehicle number and visitor slots, freed on exit (event), overstay job with pushes and optional hourly charge; violations: report with photo, flat match, reply, dismiss/warn/fine → flat charge, offence count | Tests: a slot holds one visitor; exit frees it; overstay pushed once, charge per started hour; fine lands on the next bill; reply only by the matched flat; gate actions allowed while suspended |
 | PK5 | Web: Parking (slot map/grid by area with free/allotted, bulk add, allot from the waitlist, history), "My parking" (slots, request, vehicles, charges, reports), vehicle approvals, gate "Vehicle search" and visitor slot picker in the visitor log, violations (report with photo, decide) | Unit tests, build |
 | PK6 | Postman folder, docs | Full Postman run |

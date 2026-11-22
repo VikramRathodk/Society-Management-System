@@ -38,6 +38,8 @@ object SystemAccounts {
     const val MEMBER_ADVANCE = "MEMBER_ADVANCE"
     const val MAINTENANCE_INCOME = "MAINTENANCE_INCOME"
     const val LATE_FEE_INCOME = "LATE_FEE_INCOME"
+    const val PARKING_INCOME = "PARKING_INCOME"
+    const val FINES_INCOME = "FINES_INCOME"
     const val WRITE_OFF = "WRITE_OFF"
     const val GENERAL_FUND = "GENERAL_FUND"
 

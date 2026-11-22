@@ -3,6 +3,7 @@ package org.devvikram.societymanagement.maintenance.service
 import org.devvikram.societymanagement.authorization.AccessService
 import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.maintenance.model.BillLineType
+import org.devvikram.societymanagement.maintenance.model.FlatChargeKind
 import org.devvikram.societymanagement.notification.PushNotifier
 import org.devvikram.societymanagement.user.repository.UserRepository
 import org.devvikram.societymanagement.user.repository.UserRoleRepository
@@ -15,8 +16,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// One line of an issued bill, as finance needs it: which head (by its name at issue time) or kind of line.
-data class IssuedLine(val headName: String, val type: BillLineType, val amount: BigDecimal)
+// One line of an issued bill, as finance needs it: which head (by its name at issue time) or kind of line,
+// and for a one-off CHARGE line what kind of charge it is.
+data class IssuedLine(
+    val headName: String,
+    val type: BillLineType,
+    val amount: BigDecimal,
+    val chargeKind: FlatChargeKind? = null,
+)
 
 data class IssuedBill(
     val billId: Long,
