@@ -8,7 +8,8 @@ receipt comes out at once, and the books are posted automatically.
 This plan was written on 2026-11-22 on backend branch `feature/online-payments`. Build steps OP1–OP5
 are below. It is a **paid module** (Standard and Premium).
 
-Status: **OP1 done 2026-11-22** (shared Razorpay code, automatic linked accounts, settings, plan module, commission; V47).
+Status: **OP1 done 2026-11-22** (shared Razorpay code, automatic linked accounts, settings, plan module, commission; V47);
+**OP2 done 2026-11-22** (residents pay online, recorded once, transfers with retry, books; V48).
 V46 is used by removing the free trial (see [subscription](subscription.md)).
 
 ## Before
@@ -104,7 +105,7 @@ invoices. That code already has:
 Resident pays ₹(dues + convenience fee) ──► platform's Razorpay account (captured)
    Razorpay keeps its fee + GST (from the platform's balance)
    backend, on capture: POST /payments/{id}/transfers  →  society linked account:
-      SOCIETY_ABSORBS:  dues − Razorpay fee − GST − commission
+      SOCIETY_ABSORBS:  dues − Razorpay fee (GST included) − commission
       CONVENIENCE_*:    dues − commission
    Razorpay settles the transfer to the society's bank (T+2-ish)
 ```
@@ -120,7 +121,8 @@ The bills are paid with the full **dues** amount.
 **On capture** (deposit = new system ledger **"Online collections (gateway)"**, 1130, a clearing asset):
 - Debit Online collections, credit Member dues (as now).
 - With `SOCIETY_ABSORBS`: debit **Bank charges** (5440, made a system account `BANK_CHARGES`), credit
-  Online collections, by fee + GST + commission.
+  Online collections, by the fee (GST included) + commission. With a convenience fee only the commission
+  (if any) is booked; the convenience fee itself never reaches the society's books.
 
 **On settlement:** the bank statement line is matched in bank reconciliation, which debits Bank and
 credits Online collections. Nothing is automatic in V1.
@@ -223,6 +225,40 @@ The offline UPI QR code keeps following the existing maintenance UPI settings.
   - the 400 for a bad form and the 402 on Basic
   - platform suspend and resume
 
+## What OP2 does (as built, V48)
+
+- **Resident endpoints.** These are under `/api/flats/{flatId}/online-payments`, for anyone with `PAYMENT.ONLINE.CREATE` on the flat (RESIDENT; COMMITTEE inherits it). They answer 402 outside the plan and still work while the subscription is suspended.
+  - **`GET options`.** Answers `accepting` and the default quote. `accepting` is false when the society isn't activated or enabled, or when nothing is owed.
+  - **`POST quote` `{amount?, billId?}`.** Answers owed, minimum, amount, convenience fee and total.
+    - The amount can be up to what is owed, and at least the minimum (or the whole amount when less is owed); otherwise the answer is 400.
+    - A percentage convenience fee is rounded to paise.
+  - **`POST order`.** Answers 409 when the society isn't accepting payments. It creates a Razorpay order for the total, with notes `kind=MAINTENANCE`, `societyId` and `flatId`.
+    - The fee mode and the plan's commission % are frozen on the order.
+    - An open order the same person made for the same amounts in the last 30 minutes is reused.
+  - **`POST verify`.** Checks the checkout signature, then records the payment. It answers 409 when the money was taken but can't be recorded.
+- **Recording.** A payment is recorded once, by whichever comes first: the checkout signature or the `payment.captured` webhook. The order is locked, and the gateway payment id is unique on `maintenance_payment`.
+  - **What is recorded.** `PaymentService.record` takes the dues part as method **ONLINE**, recorded by the payer, with `gatewayPaymentId` and `keepExcessAsCredit`. Whatever the bills no longer need, because they were paid another way meanwhile, stays as the flat's credit. A chosen bill that is no longer open is dropped from the payment.
+  - **Problems.** A wrong amount, or a second payment for a paid order, makes the order **PROBLEM** with a message saying to refund (OP3).
+  - **Elsewhere.** `payment.failed` makes the order FAILED. Offline recording refuses the ONLINE method (400).
+- **Transfer.** Recording queues a `payment_transfer` (PENDING).
+  - **When it is attempted.** Right after commit, then every minute (`app.payments.transfer-interval`), with waits of 1, 5, 15 and 60 minutes, then 4, 12 and 24 hours. After that it is FAILED and waits for the platform's retry (OP3).
+  - **How much.** Absorbing the fee: dues − Razorpay's `fee` (GST included; fetched from `/v1/payments/{id}` if the checkout came back first) − commission. Convenience fee: dues − commission.
+  - **The call.** `POST /v1/payments/{id}/transfers` to the society's ACTIVATED account. `transfer.processed` / `transfer.failed` webhooks then make it PROCESSED or FAILED.
+- **Books.** `MaintenancePostings` puts ONLINE receipts in the new system ledger **Online collections (gateway)** (1130, under Cash & bank). `GatewayPostings.charges` books what the society bears (Dr **Bank charges**, now system ledger `BANK_CHARGES`; Cr Online collections).
+  - **Once, separately.** The charges are booked once per payment, in their own step after the transfer exists (`charges_posted`), so a booking problem never makes a transfer twice.
+  - **Existing charts.** These get both ledgers from V48.
+- **Pushes.** `MAINTENANCE_ONLINE_PAID` goes to the payer ("₹X received online. Receipt R-…"). The treasurer gets the existing "payment recorded" push.
+- **Tests.** `OnlineMaintenancePaymentIntegrationTest` uses a fake gateway. It covers:
+  - quotes and fee modes
+  - checkout, then webhook: recorded once, order reused
+  - a webhook alone, with a frozen commission
+  - transfer retry with back-off
+  - the flat's credit when the dues were paid meanwhile
+  - the PROBLEM on a wrong amount
+  - who may pay, the switch-off (409) and Basic (402)
+  - ONLINE refused offline
+  - the books: Online collections and Bank charges
+
 ## Design notes
 
 - **One Razorpay integration, shared.** The Razorpay pieces move from `subscription` to
@@ -297,7 +333,7 @@ The offline UPI QR code keeps following the existing maintenance UPI settings.
 | Step | What | Branch |
 |---|---|---|
 | **OP1** ✅ | Move Razorpay into `common.razorpay` and route the webhook by order, with no change in behaviour; the subscription tests must still pass. Automatic linked accounts (V47): the society form, the four Route API calls with resume, the `product.route.*` webhooks, the status push, the platform admin list with suspend and resume, settings group, `ONLINE_PAYMENTS` plan module, commission % on plans. | backend `feature/online-payments` |
-| **OP2** | Resident quote, order, verify and webhook capture (V48), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
+| **OP2** ✅ | Resident quote, order, verify and webhook capture (V48), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
 | **OP3** | Gateway refunds, full or partial (V49), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
 | **OP4** | Web: **Pay online** on the dues and bill screens (amount, fee preview, Razorpay Checkout, the receipt after); the secretary's "Online payments" settings and the enable form with status and resubmit; the online payments report; refund from a payment; the platform admin's linked accounts (suspend, resume) and failed transfers; plan commission field; push routes. | web `feature/online-payments` |
 | **OP5** | Postman folder 27 "Online payments" (setup, quote, the 409 when the account is not ACTIVE, the 402 on a plan without the module, a signed webhook capture with the test secret, refund request). Cleanup moves to 28. Full newman run, full Gradle suite. | backend |

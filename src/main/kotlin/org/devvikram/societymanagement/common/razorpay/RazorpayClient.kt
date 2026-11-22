@@ -37,6 +37,9 @@ data class SettlementAccount(val accountNumber: String, val ifsc: String, val be
 // what to fix.
 data class RouteProductStatus(val productId: String, val activationStatus: String, val requirements: List<String>)
 
+// A payment as Razorpay has it: amounts in paise; fee and tax (GST on the fee) once captured.
+data class GatewayPayment(val id: String, val orderId: String?, val status: String, val amount: Long, val fee: Long?, val tax: Long?)
+
 // Razorpay's API, as far as the platform needs it. A port so tests use a fake; the account calls have
 // defaults so a fake for platform invoices only needs `createOrder`.
 interface RazorpayClient {
@@ -50,6 +53,11 @@ interface RazorpayClient {
     fun createStakeholder(accountId: String, request: StakeholderRequest): String = unsupported()
     fun requestRouteProduct(accountId: String): RouteProductStatus = unsupported()
     fun updateRouteProduct(accountId: String, productId: String, settlement: SettlementAccount): RouteProductStatus = unsupported()
+
+    // Residents' online payments: a payment's fee, and moving part of a captured payment to a linked
+    // account (answers the transfer id).
+    fun fetchPayment(paymentId: String): GatewayPayment = unsupported()
+    fun createTransfer(paymentId: String, accountId: String, amountPaise: Long, notes: Map<String, String>): String = unsupported()
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException("Not supported by this Razorpay client")
 }
@@ -129,13 +137,26 @@ class HttpRazorpayClient(
         return product(call("PATCH", "/v2/accounts/$accountId/products/$productId", body))
     }
 
-    private fun call(method: String, path: String, body: Any): JsonNode {
+    override fun fetchPayment(paymentId: String): GatewayPayment = payment(call("GET", "/v1/payments/$paymentId", null))
+
+    override fun createTransfer(paymentId: String, accountId: String, amountPaise: Long, notes: Map<String, String>): String {
+        val body = mapOf(
+            "transfers" to listOf(
+                mapOf("account" to accountId, "amount" to amountPaise, "currency" to "INR", "notes" to notes, "on_hold" to false)
+            )
+        )
+        val items = call("POST", "/v1/payments/$paymentId/transfers", body).path("items")
+        val first = if (items.size() > 0) items.get(0).path("id").asString("") else ""
+        return first.ifEmpty { throw IllegalStateException("Razorpay answered without a transfer id") }
+    }
+
+    private fun call(method: String, path: String, body: Any?): JsonNode {
         if (!settings.configured) throw ConflictException("Razorpay isn't set up on the platform yet. Ask the platform to add its Razorpay keys.")
-        val text = rest.method(org.springframework.http.HttpMethod.valueOf(method))
+        val spec = rest.method(org.springframework.http.HttpMethod.valueOf(method))
             .uri(path)
             .headers { it.setBasicAuth(settings.keyId, settings.keySecret) }
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(body)
+        if (body != null) spec.contentType(MediaType.APPLICATION_JSON).body(body)
+        val text = spec
             .retrieve()
             .onStatus(HttpStatusCode::isError) { _, response ->
                 val error = runCatching { jsonMapper.readTree(response.body.readAllBytes()).path("error") }.getOrNull()
@@ -156,6 +177,16 @@ class HttpRazorpayClient(
     )
 
     companion object {
+        // A payment entity (the API's, or a webhook's payload.payment.entity).
+        fun payment(node: JsonNode) = GatewayPayment(
+            id = node.path("id").asString(""),
+            orderId = node.path("order_id").asString("").ifEmpty { null },
+            status = node.path("status").asString(""),
+            amount = node.path("amount").asLong(0),
+            fee = node.path("fee").takeIf { it.isNumber }?.asLong(),
+            tax = node.path("tax").takeIf { it.isNumber }?.asLong(),
+        )
+
         // "settlements.account_number: document_not_valid" for each open requirement.
         fun requirements(node: JsonNode): List<String> {
             val list = node.path("requirements")

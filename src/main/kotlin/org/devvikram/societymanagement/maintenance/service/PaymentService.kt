@@ -2,6 +2,7 @@ package org.devvikram.societymanagement.maintenance.service
 
 import org.devvikram.societymanagement.common.exception.ConflictException
 import org.devvikram.societymanagement.maintenance.model.BillStatus
+import org.devvikram.societymanagement.maintenance.model.MaintenanceBill
 import org.devvikram.societymanagement.maintenance.model.MaintenancePayment
 import org.devvikram.societymanagement.maintenance.model.PaymentAllocation
 import org.devvikram.societymanagement.maintenance.model.PaymentMethod
@@ -34,6 +35,11 @@ data class RecordPaymentCommand(
     val billId: Long? = null,
     // The finance cash/bank ledger the money went into (checked by finance when the books are kept).
     val depositAccountId: Long? = null,
+    // ONLINE only: the gateway's payment id (recorded once).
+    val gatewayPaymentId: String? = null,
+    // Money already taken (online): what the bills no longer need stays as the flat's credit, whatever
+    // the advance-payments setting says.
+    val keepExcessAsCredit: Boolean = false,
 )
 
 // Offline payments against a flat's bills. *Who* may act is decided by the caller
@@ -68,7 +74,7 @@ class PaymentService(
         val amount = command.amount.setScale(2)
         val acceptAdvance = settings.boolean(societyId, SocietySettingKeys.ACCEPT_ADVANCE_PAYMENTS)
         // With advance payments on, what the bills don't take stays on the payment as the flat's credit.
-        val split = PaymentAllocator.allocate(amount, open.map { OpenBill(it.id!!, it.outstanding) }, command.billId, acceptAdvance)
+        val split = PaymentAllocator.allocate(amount, open.map { OpenBill(it.id!!, it.outstanding) }, command.billId, acceptAdvance || command.keepExcessAsCredit)
 
         val society = societyRepository.findById(societyId) ?: throw NoSuchElementException("Society $societyId not found")
         val payment = MaintenancePayment(
@@ -81,7 +87,10 @@ class PaymentService(
             reference = command.reference?.trim()?.takeIf { it.isNotEmpty() },
             note = command.note?.trim()?.takeIf { it.isNotEmpty() },
             recordedBy = user(recorderId),
-        ).also { it.depositAccountId = command.depositAccountId }
+        ).also {
+            it.depositAccountId = command.depositAccountId
+            it.gatewayPaymentId = command.gatewayPaymentId
+        }
         val billsById = open.associateBy { it.id!! }
         for ((billId, part) in split) {
             val bill = billsById.getValue(billId)
@@ -136,6 +145,11 @@ class PaymentService(
         val allocated = payment.allocations.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
         return (payment.amount - allocated - paymentRepository.refundedFrom(payment.id!!)).setScale(2)
     }
+
+    // What the flat still owes, oldest bill first (what an online payment is quoted and split against).
+    fun openBillsOf(flatId: Long): List<MaintenanceBill> = billRepository.findOpenByFlatId(flatId)
+
+    fun findByGatewayPaymentId(gatewayPaymentId: String): MaintenancePayment? = paymentRepository.findByGatewayPaymentId(gatewayPaymentId)
 
     fun get(id: Long): MaintenancePayment =
         paymentRepository.findById(id) ?: throw NoSuchElementException("Payment $id not found")

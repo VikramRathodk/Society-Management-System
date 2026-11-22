@@ -43,6 +43,21 @@ class PaymentNotificationListener(
         }
     }
 
+    // The resident who paid (the treasurer gets maintenance's own "payment recorded" push).
+    @TransactionalEventListener
+    fun onPaid(event: OnlineMaintenancePaid) {
+        try {
+            send(
+                setOf(event.payerId),
+                title = "Payment received",
+                body = "₹${event.amount.toPlainString()} received online. Receipt ${event.receiptNumber}.",
+                data = mapOf("type" to "MAINTENANCE_ONLINE_PAID", "flatId" to event.flatId.toString(), "receiptNumber" to event.receiptNumber),
+            )
+        } catch (e: Exception) {
+            log.warn("Push notification failed for online payment order {}", event.orderId, e)
+        }
+    }
+
     private fun holders(societyId: Long, permission: String): Set<Long> {
         val roles = userRoleRepository.findByUserIds(userRoleRepository.findUserIdsBySocietyIds(listOf(societyId)))
         return roles.groupBy { it.user.id!! }

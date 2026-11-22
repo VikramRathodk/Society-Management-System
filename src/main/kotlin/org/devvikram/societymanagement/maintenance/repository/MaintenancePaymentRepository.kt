@@ -34,6 +34,7 @@ interface MaintenancePaymentRepository {
     fun findForExport(societyId: Long, from: LocalDate, to: LocalDate): List<MaintenancePayment>
     // How many payments the society ever recorded, void ones included: the basis of receipt numbers.
     fun countBySocietyId(societyId: Long): Long
+    fun findByGatewayPaymentId(gatewayPaymentId: String): MaintenancePayment?
     // Allocations to the bill from payments that are not void, with the payment loaded.
     fun activeAllocationsOfBill(billId: Long): List<PaymentAllocation>
 

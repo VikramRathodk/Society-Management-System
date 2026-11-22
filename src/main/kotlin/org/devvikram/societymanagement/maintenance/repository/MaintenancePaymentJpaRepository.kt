@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param
 import java.time.LocalDate
 
 interface MaintenancePaymentJpaRepository : JpaRepository<MaintenancePayment, Long> {
+    fun findFirstByGatewayPaymentId(gatewayPaymentId: String): MaintenancePayment?
+
     @Query(
         "select distinct p from MaintenancePayment p join fetch p.society join fetch p.flat f join fetch f.wing " +
             "join fetch p.recordedBy left join fetch p.voidedBy left join fetch p.allocations a " +

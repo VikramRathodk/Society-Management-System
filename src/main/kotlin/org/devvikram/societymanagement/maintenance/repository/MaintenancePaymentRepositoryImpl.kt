@@ -48,6 +48,9 @@ class MaintenancePaymentRepositoryImpl(
 
     override fun countBySocietyId(societyId: Long): Long = paymentJpaRepository.countBySocietyId(societyId)
 
+    override fun findByGatewayPaymentId(gatewayPaymentId: String): MaintenancePayment? =
+        paymentJpaRepository.findFirstByGatewayPaymentId(gatewayPaymentId)
+
     override fun activeAllocationsOfBill(billId: Long): List<PaymentAllocation> =
         paymentJpaRepository.allocationsOfBill(billId, PaymentStatus.RECORDED)
 

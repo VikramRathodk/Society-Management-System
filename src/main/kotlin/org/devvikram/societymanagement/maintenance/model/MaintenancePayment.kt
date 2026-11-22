@@ -22,12 +22,13 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-enum class PaymentMethod { CASH, CHEQUE, UPI, BANK_TRANSFER }
+// ONLINE: paid by the resident through the payment gateway (module 16), never recorded by hand.
+enum class PaymentMethod { CASH, CHEQUE, UPI, BANK_TRANSFER, ONLINE }
 
 // A VOID payment no longer counts towards any bill; its allocations are kept as history.
 enum class PaymentStatus { RECORDED, VOID }
 
-// Money a flat paid the society offline, split across its bills.
+// Money a flat paid the society (offline, or online through the gateway), split across its bills.
 @Entity
 @Table(name = "maintenance_payment")
 class MaintenancePayment(
@@ -67,6 +68,10 @@ class MaintenancePayment(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     var status: PaymentStatus = PaymentStatus.RECORDED
+
+    // The gateway's payment id (Razorpay pay_…) of an ONLINE payment: one payment per gateway payment.
+    @Column(name = "gateway_payment_id")
+    var gatewayPaymentId: String? = null
 
     @Column(name = "recorded_at", nullable = false)
     var recordedAt: Instant? = null

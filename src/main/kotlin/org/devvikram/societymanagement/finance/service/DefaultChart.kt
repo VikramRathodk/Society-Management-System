@@ -27,6 +27,7 @@ object DefaultChart {
             group(
                 "1100", "Cash & bank", SystemAccounts.CASH_AND_BANK,
                 ledger("1110", "Cash in hand", SystemAccounts.CASH),
+                ledger("1130", "Online collections (gateway)", SystemAccounts.ONLINE_COLLECTIONS),
                 group("1120", "Bank accounts", SystemAccounts.BANK_ACCOUNTS),
             ),
             group(
@@ -104,7 +105,7 @@ object DefaultChart {
                 ledger("5410", "Salaries & wages"),
                 ledger("5420", "Printing & stationery"),
                 ledger("5430", "Audit fees"),
-                ledger("5440", "Bank charges"),
+                ledger("5440", "Bank charges", SystemAccounts.BANK_CHARGES),
                 ledger("5450", "Property tax & municipal charges"),
                 ledger("5460", "Insurance"),
             ),
