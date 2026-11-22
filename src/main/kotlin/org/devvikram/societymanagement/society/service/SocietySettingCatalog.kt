@@ -13,6 +13,7 @@ enum class SettingGroup(val label: String) {
     GOVERNANCE("Meetings & governance"),
     STAFF("Staff & domestic help"),
     PARKING("Parking"),
+    ONLINE_PAYMENTS("Online payments"),
 }
 
 // What one setting is. Values are stored as text: "true"/"false", a whole number, or the string itself.
@@ -116,6 +117,11 @@ object SocietySettingKeys {
     const val VISITOR_PARKING_HOURS = "visitorParkingHours"
     const val VISITOR_OVERSTAY_HOURLY_CHARGE = "visitorOverstayHourlyCharge"
     const val VIOLATION_FINE_AMOUNT = "violationFineAmount"
+    const val ONLINE_PAYMENTS_ENABLED = "onlinePaymentsEnabled"
+    const val ONLINE_PAYMENT_FEE_MODE = "onlinePaymentFeeMode"
+    const val ONLINE_PAYMENT_CONVENIENCE_PERCENT = "onlinePaymentConveniencePercent"
+    const val ONLINE_PAYMENT_CONVENIENCE_FIXED = "onlinePaymentConvenienceFixed"
+    const val ONLINE_PAYMENT_MINIMUM = "onlinePaymentMinimum"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -450,6 +456,58 @@ object SocietySettingCatalog {
             type = SettingType.INTEGER,
             defaultValue = "500",
             min = 0,
+            max = 100_000,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.ONLINE_PAYMENTS_ENABLED,
+            group = SettingGroup.ONLINE_PAYMENTS,
+            label = "Residents can pay online",
+            description = "On: residents see \"Pay online\" on their dues (UPI, card, netbanking) once the society's " +
+                "linked account is activated by Razorpay. Off: only offline payments.",
+            type = SettingType.BOOLEAN,
+            defaultValue = "false",
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.ONLINE_PAYMENT_FEE_MODE,
+            group = SettingGroup.ONLINE_PAYMENTS,
+            label = "Who pays the gateway fee",
+            description = "SOCIETY_ABSORBS: the resident pays exactly the dues and Razorpay's fee comes out of what " +
+                "the society receives. CONVENIENCE_PERCENT / CONVENIENCE_FIXED: the resident pays a convenience fee " +
+                "on top (shown before paying) and the society receives the dues in full.",
+            type = SettingType.CHOICE,
+            defaultValue = "SOCIETY_ABSORBS",
+            options = listOf("SOCIETY_ABSORBS", "CONVENIENCE_PERCENT", "CONVENIENCE_FIXED"),
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.ONLINE_PAYMENT_CONVENIENCE_PERCENT,
+            group = SettingGroup.ONLINE_PAYMENTS,
+            label = "Convenience fee (% of the amount)",
+            description = "With CONVENIENCE_PERCENT: added to what the resident pays, e.g. 2 or 1.95.",
+            type = SettingType.TEXT,
+            defaultValue = "2",
+            maxLength = 5,
+            format = Regex("([0-9]|1[0-9])(\\.[0-9]{1,2})?"),
+            formatHint = "a percentage from 0 to 19.99, e.g. 2 or 1.95",
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.ONLINE_PAYMENT_CONVENIENCE_FIXED,
+            group = SettingGroup.ONLINE_PAYMENTS,
+            label = "Convenience fee (₹ a payment)",
+            description = "With CONVENIENCE_FIXED: added to every online payment.",
+            type = SettingType.INTEGER,
+            defaultValue = "10",
+            min = 0,
+            max = 1_000,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.ONLINE_PAYMENT_MINIMUM,
+            group = SettingGroup.ONLINE_PAYMENTS,
+            label = "Smallest online payment (₹)",
+            description = "A resident may pay part of the dues online, but not less than this (or the whole amount " +
+                "if less is owed).",
+            type = SettingType.INTEGER,
+            defaultValue = "100",
+            min = 1,
             max = 100_000,
         ),
     )

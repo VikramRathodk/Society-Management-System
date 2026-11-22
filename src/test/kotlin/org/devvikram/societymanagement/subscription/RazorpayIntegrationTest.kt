@@ -2,6 +2,8 @@ package org.devvikram.societymanagement.subscription
 
 import com.jayway.jsonpath.JsonPath
 import org.devvikram.societymanagement.auth.security.JwtService
+import org.devvikram.societymanagement.common.razorpay.RazorpayClient
+import org.devvikram.societymanagement.common.razorpay.RazorpaySettings
 import org.devvikram.societymanagement.society.service.FlatService
 import org.devvikram.societymanagement.society.service.SocietyProfileCommand
 import org.devvikram.societymanagement.society.service.SocietyService
@@ -11,8 +13,6 @@ import org.devvikram.societymanagement.subscription.model.PaymentMode
 import org.devvikram.societymanagement.subscription.repository.InvoiceRepository
 import org.devvikram.societymanagement.subscription.repository.PaymentRepository
 import org.devvikram.societymanagement.subscription.repository.SubscriptionRepository
-import org.devvikram.societymanagement.subscription.service.RazorpayClient
-import org.devvikram.societymanagement.subscription.service.RazorpaySettings
 import org.devvikram.societymanagement.subscription.service.SubscriptionService
 import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.AssignRoleCommand

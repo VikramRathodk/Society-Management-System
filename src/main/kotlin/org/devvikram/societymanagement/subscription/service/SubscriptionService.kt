@@ -43,6 +43,7 @@ data class PlanInput(
     val sortOrder: Int = 0,
     val featured: Boolean = false,
     val recommendedFromFlats: Int = 1,
+    val onlinePaymentCommissionPercent: BigDecimal = BigDecimal.ZERO,
 )
 
 // What a plan costs a society with this many flats, per month and per year (before GST).
@@ -116,6 +117,7 @@ class SubscriptionService(
                 sortOrder = input.sortOrder
                 featured = input.featured
                 recommendedFromFlats = input.recommendedFromFlats
+                onlinePaymentCommissionPercent = input.onlinePaymentCommissionPercent.setScale(2, java.math.RoundingMode.HALF_UP)
             }
         )
     }
@@ -150,6 +152,7 @@ class SubscriptionService(
         plan.active = input.active
         plan.sortOrder = input.sortOrder
         plan.featured = input.featured
+        plan.onlinePaymentCommissionPercent = input.onlinePaymentCommissionPercent.setScale(2, java.math.RoundingMode.HALF_UP)
         plan.recommendedFromFlats = input.recommendedFromFlats
         plan.updatedAt = Instant.now()
         return planRepository.save(plan)
@@ -427,6 +430,9 @@ class SubscriptionService(
         require(input.maxFlats == null || input.maxFlats > 0) { "Max flats must be positive (or empty for no limit)" }
         require(input.includedFlats == null || input.includedFlats > 0) { "Included flats must be positive (or empty for any number)" }
         require(input.recommendedFromFlats > 0) { "\"Recommended from\" is at least 1 flat" }
+        require(input.onlinePaymentCommissionPercent >= BigDecimal.ZERO && input.onlinePaymentCommissionPercent <= BigDecimal(100)) {
+            "The online payment commission is 0 to 100%"
+        }
         // Flats beyond the included ones must either cost something or not be allowed.
         val extraAllowed = input.includedFlats != null && (input.maxFlats == null || input.maxFlats > input.includedFlats)
         require(!extraAllowed || (input.extraFlatMonthly != null && input.extraFlatYearly != null)) {

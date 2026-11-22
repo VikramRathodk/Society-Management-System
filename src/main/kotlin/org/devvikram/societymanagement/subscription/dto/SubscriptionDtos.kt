@@ -31,6 +31,8 @@ data class PlanRequest(
     val sortOrder: Int = 0,
     val featured: Boolean = false,
     val recommendedFromFlats: Int = 1,
+    // The platform's cut of each online maintenance payment (0–100%).
+    val onlinePaymentCommissionPercent: BigDecimal = BigDecimal.ZERO,
 ) {
     fun toInput() = PlanInput(
         code = code!!, name = name!!, description = description,
@@ -38,6 +40,7 @@ data class PlanRequest(
         includedFlats = includedFlats, extraFlatMonthly = extraFlatMonthly, extraFlatYearly = extraFlatYearly,
         maxFlats = maxFlats, modules = modules, active = active, sortOrder = sortOrder,
         featured = featured, recommendedFromFlats = recommendedFromFlats,
+        onlinePaymentCommissionPercent = onlinePaymentCommissionPercent,
     )
 }
 
@@ -57,6 +60,7 @@ data class PlanResponse(
     val sortOrder: Int,
     val featured: Boolean,
     val recommendedFromFlats: Int,
+    val onlinePaymentCommissionPercent: BigDecimal,
 ) {
     companion object {
         fun from(p: Plan) = PlanResponse(
@@ -65,6 +69,7 @@ data class PlanResponse(
             includedFlats = p.includedFlats, extraFlatMonthly = p.extraFlatMonthly, extraFlatYearly = p.extraFlatYearly,
             maxFlats = p.maxFlats, modules = p.moduleSet, active = p.active, sortOrder = p.sortOrder,
             featured = p.featured, recommendedFromFlats = p.recommendedFromFlats,
+            onlinePaymentCommissionPercent = p.onlinePaymentCommissionPercent,
         )
     }
 }

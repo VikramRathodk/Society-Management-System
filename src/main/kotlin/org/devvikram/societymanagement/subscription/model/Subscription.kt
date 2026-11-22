@@ -14,7 +14,7 @@ import java.time.LocalDate
 
 // Paid modules a plan may include; core modules (sign-in, structure, residents, visitors, notices,
 // complaints, staff) are in every plan. ALL also covers modules added later.
-enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ALL }
+enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ONLINE_PAYMENTS, ALL }
 
 @Entity
 @Table(name = "plan")
@@ -72,6 +72,10 @@ class Plan(
     // The recommended plan for a society from this many flats (the highest one not above its count).
     @Column(name = "recommended_from_flats", nullable = false)
     var recommendedFromFlats: Int = 1
+
+    // The platform's cut of each online maintenance payment, in percent (module 16).
+    @Column(name = "online_payment_commission_percent", nullable = false, precision = 5, scale = 2)
+    var onlinePaymentCommissionPercent: BigDecimal = BigDecimal.ZERO.setScale(2)
 
     @Column(name = "updated_at")
     var updatedAt: Instant? = null
