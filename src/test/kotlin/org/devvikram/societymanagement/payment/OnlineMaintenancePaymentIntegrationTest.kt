@@ -86,6 +86,16 @@ class FakeGatewayClient : RazorpayClient {
         transfers += accountId to amountPaise
         return "trf_test${counter.incrementAndGet()}"
     }
+
+    // (paymentId, paise, reverse_all)
+    val refunds = mutableListOf<Triple<String, Long, Boolean>>()
+    var refuseRefunds = false
+
+    override fun refund(paymentId: String, amountPaise: Long, reverseTransfers: Boolean, notes: Map<String, String>): String {
+        if (refuseRefunds) throw RazorpayApiException("The payment is too old to refund")
+        refunds += Triple(paymentId, amountPaise, reverseTransfers)
+        return "rfnd_test${counter.incrementAndGet()}"
+    }
 }
 
 // Online payments, OP2: residents pay part or all of their dues through Razorpay; the payment is recorded

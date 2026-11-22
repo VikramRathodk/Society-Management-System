@@ -19,6 +19,11 @@ interface OnlineOrderRepository {
     fun lockByOrderId(orderId: String): MaintenanceOnlineOrder?
     // An open order the same person made for the same amounts recently (reused instead of a new one).
     fun findReusable(flatId: Long, createdBy: Long, dues: BigDecimal, fee: BigDecimal, billId: Long?, since: Instant): MaintenanceOnlineOrder?
+    // Paid or problem orders of the society made within [from, to), newest first.
+    fun findTaken(societyId: Long, from: Instant, to: Instant): List<MaintenanceOnlineOrder>
+    fun findByStatus(status: OnlineOrderStatus): List<MaintenanceOnlineOrder>
+    fun findByIds(ids: Collection<Long>): List<MaintenanceOnlineOrder>
+    fun findByPaymentId(paymentId: String): MaintenanceOnlineOrder?
 }
 
 interface OnlineOrderJpaRepository : JpaRepository<MaintenanceOnlineOrder, Long> {
@@ -29,6 +34,14 @@ interface OnlineOrderJpaRepository : JpaRepository<MaintenanceOnlineOrder, Long>
     fun findByFlatIdAndCreatedByAndStatusAndCreatedAtAfterOrderByIdDesc(
         flatId: Long, createdBy: Long, status: OnlineOrderStatus, createdAt: Instant,
     ): List<MaintenanceOnlineOrder>
+
+    fun findBySocietyIdAndStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByIdDesc(
+        societyId: Long, statuses: Collection<OnlineOrderStatus>, from: Instant, to: Instant,
+    ): List<MaintenanceOnlineOrder>
+
+    fun findByStatusOrderByIdDesc(status: OnlineOrderStatus): List<MaintenanceOnlineOrder>
+
+    fun findFirstByPaymentId(paymentId: String): MaintenanceOnlineOrder?
 }
 
 @Repository
@@ -39,6 +52,13 @@ class OnlineOrderRepositoryImpl(private val jpa: OnlineOrderJpaRepository) : Onl
     override fun findReusable(flatId: Long, createdBy: Long, dues: BigDecimal, fee: BigDecimal, billId: Long?, since: Instant): MaintenanceOnlineOrder? =
         jpa.findByFlatIdAndCreatedByAndStatusAndCreatedAtAfterOrderByIdDesc(flatId, createdBy, OnlineOrderStatus.CREATED, since)
             .firstOrNull { it.duesAmount.compareTo(dues) == 0 && it.convenienceFee.compareTo(fee) == 0 && it.billId == billId }
+    override fun findTaken(societyId: Long, from: Instant, to: Instant): List<MaintenanceOnlineOrder> =
+        jpa.findBySocietyIdAndStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByIdDesc(
+            societyId, listOf(OnlineOrderStatus.PAID, OnlineOrderStatus.PROBLEM), from, to,
+        )
+    override fun findByStatus(status: OnlineOrderStatus): List<MaintenanceOnlineOrder> = jpa.findByStatusOrderByIdDesc(status)
+    override fun findByIds(ids: Collection<Long>): List<MaintenanceOnlineOrder> = if (ids.isEmpty()) emptyList() else jpa.findAllById(ids)
+    override fun findByPaymentId(paymentId: String): MaintenanceOnlineOrder? = jpa.findFirstByPaymentId(paymentId)
 }
 
 interface TransferRepository {
@@ -50,6 +70,9 @@ interface TransferRepository {
     fun findDue(now: Instant, limit: Int): List<PaymentTransfer>
     // Made, but their charges not booked yet.
     fun findChargesToPost(limit: Int): List<PaymentTransfer>
+    fun findByOrders(orderIds: Collection<Long>): List<PaymentTransfer>
+    // Newest first.
+    fun findByStatuses(statuses: Collection<TransferStatus>): List<PaymentTransfer>
 }
 
 interface TransferJpaRepository : JpaRepository<PaymentTransfer, Long> {
@@ -57,6 +80,8 @@ interface TransferJpaRepository : JpaRepository<PaymentTransfer, Long> {
     fun findByRazorpayTransferId(transferId: String): PaymentTransfer?
     fun findByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(status: TransferStatus, now: Instant): List<PaymentTransfer>
     fun findByStatusInAndChargesPostedFalseOrderByIdAsc(statuses: Collection<TransferStatus>): List<PaymentTransfer>
+    fun findByOnlineOrderIdIn(orderIds: Collection<Long>): List<PaymentTransfer>
+    fun findByStatusInOrderByIdDesc(statuses: Collection<TransferStatus>): List<PaymentTransfer>
 }
 
 @Repository
@@ -69,4 +94,7 @@ class TransferRepositoryImpl(private val jpa: TransferJpaRepository) : TransferR
         jpa.findByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(TransferStatus.PENDING, now).take(limit)
     override fun findChargesToPost(limit: Int): List<PaymentTransfer> =
         jpa.findByStatusInAndChargesPostedFalseOrderByIdAsc(listOf(TransferStatus.CREATED, TransferStatus.PROCESSED)).take(limit)
+    override fun findByOrders(orderIds: Collection<Long>): List<PaymentTransfer> =
+        if (orderIds.isEmpty()) emptyList() else jpa.findByOnlineOrderIdIn(orderIds)
+    override fun findByStatuses(statuses: Collection<TransferStatus>): List<PaymentTransfer> = jpa.findByStatusInOrderByIdDesc(statuses)
 }

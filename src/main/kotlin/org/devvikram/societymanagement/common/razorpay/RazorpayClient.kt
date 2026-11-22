@@ -58,6 +58,9 @@ interface RazorpayClient {
     // account (answers the transfer id).
     fun fetchPayment(paymentId: String): GatewayPayment = unsupported()
     fun createTransfer(paymentId: String, accountId: String, amountPaise: Long, notes: Map<String, String>): String = unsupported()
+    // Refunds part or all of a captured payment; `reverseTransfers` also takes back what was transferred from
+    // it to linked accounts. Answers the refund id.
+    fun refund(paymentId: String, amountPaise: Long, reverseTransfers: Boolean, notes: Map<String, String>): String = unsupported()
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException("Not supported by this Razorpay client")
 }
@@ -148,6 +151,15 @@ class HttpRazorpayClient(
         val items = call("POST", "/v1/payments/$paymentId/transfers", body).path("items")
         val first = if (items.size() > 0) items.get(0).path("id").asString("") else ""
         return first.ifEmpty { throw IllegalStateException("Razorpay answered without a transfer id") }
+    }
+
+    override fun refund(paymentId: String, amountPaise: Long, reverseTransfers: Boolean, notes: Map<String, String>): String {
+        val body = buildMap<String, Any> {
+            put("amount", amountPaise)
+            put("notes", notes)
+            if (reverseTransfers) put("reverse_all", 1)
+        }
+        return id(call("POST", "/v1/payments/$paymentId/refund", body), "refund")
     }
 
     private fun call(method: String, path: String, body: Any?): JsonNode {

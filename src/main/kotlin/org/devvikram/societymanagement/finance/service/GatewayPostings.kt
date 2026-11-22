@@ -29,4 +29,23 @@ class GatewayPostings(
             narration,
         )
     }
+
+    // A payment refunded in full: the resident got everything back, so the society bore nothing after all.
+    // Undoes what `charges` booked for it (if anything).
+    @Transactional
+    fun reverseCharges(societyId: Long, maintenancePaymentId: Long, day: LocalDate, narration: String) {
+        if (poster.booksOf(societyId) == null) return
+        val booked = poster.existing(societyId, PostingSource(PostingSource.PAYMENT, maintenancePaymentId, "GATEWAY_CHARGES")) ?: return
+        val charges = chartService.systemAccount(societyId, SystemAccounts.BANK_CHARGES).id!!
+        val online = chartService.systemAccount(societyId, SystemAccounts.ONLINE_COLLECTIONS).id!!
+        val amount = booked.lines.filter { it.accountId == charges }.fold(BigDecimal.ZERO) { sum, it -> sum + it.debit - it.credit }
+        if (amount.signum() <= 0) return
+        poster.post(
+            societyId,
+            PostingSource(PostingSource.PAYMENT, maintenancePaymentId, "GATEWAY_CHARGES_REVERSED"),
+            day,
+            listOf(LineEntry.debit(online, amount), LineEntry.credit(charges, amount)),
+            narration,
+        )
+    }
 }

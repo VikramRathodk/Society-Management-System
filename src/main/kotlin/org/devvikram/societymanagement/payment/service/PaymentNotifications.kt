@@ -58,6 +58,35 @@ class PaymentNotificationListener(
         }
     }
 
+    // To everyone else who may refund, for their approval.
+    @TransactionalEventListener
+    fun onRefundNeedsApproval(event: GatewayRefundNeedsApproval) {
+        try {
+            send(
+                holders(event.societyId, Permissions.PAYMENT_REFUND_CREATE) - event.requestedBy,
+                title = "Refund to approve",
+                body = "An online refund of ₹${event.amount.toPlainString()} needs your approval",
+                data = mapOf("type" to "PAYMENT_REFUND_APPROVAL", "refundId" to event.refundId.toString()),
+            )
+        } catch (e: Exception) {
+            log.warn("Push notification failed for gateway refund {}", event.refundId, e)
+        }
+    }
+
+    @TransactionalEventListener
+    fun onRefundProcessed(event: GatewayRefundProcessed) {
+        try {
+            send(
+                setOf(event.payerId, event.requestedBy),
+                title = "Refund sent",
+                body = "₹${event.amount.toPlainString()} was refunded online; it reaches the payer's account in a few days",
+                data = mapOf("type" to "PAYMENT_REFUND_PROCESSED", "refundId" to event.refundId.toString()),
+            )
+        } catch (e: Exception) {
+            log.warn("Push notification failed for gateway refund {}", event.refundId, e)
+        }
+    }
+
     private fun holders(societyId: Long, permission: String): Set<Long> {
         val roles = userRoleRepository.findByUserIds(userRoleRepository.findUserIdsBySocietyIds(listOf(societyId)))
         return roles.groupBy { it.user.id!! }

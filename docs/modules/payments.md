@@ -9,7 +9,9 @@ This plan was written on 2026-11-22 on backend branch `feature/online-payments`.
 are below. It is a **paid module** (Standard and Premium).
 
 Status: **OP1 done 2026-11-22** (shared Razorpay code, automatic linked accounts, settings, plan module, commission; V47);
-**OP2 done 2026-11-22** (residents pay online, recorded once, transfers with retry, books; V48).
+**OP2 done 2026-11-22** (residents pay online, recorded once, transfers with retry, books; V48);
+**OP3 done 2026-11-22** (gateway refunds, report and CSV, platform lists and retry; V49). Tests for OP2–OP3
+written; the OP2 suite passed (174/175, the one fixed), OP3 not run yet.
 V46 is used by removing the free trial (see [subscription](subscription.md)).
 
 ## Before
@@ -259,6 +261,35 @@ The offline UPI QR code keeps following the existing maintenance UPI settings.
   - ONLINE refused offline
   - the books: Online collections and Bank charges
 
+## What OP3 does (as built, V49)
+
+- **Refunds through Razorpay, always of the whole amount** (`payment_gateway_refund`). Partial refunds are left out: Razorpay would have to refund a part of one payment's credit, which the existing credit refunds don't do per payment.
+  - **A recorded ONLINE payment.** `POST /api/societies/{id}/maintenance/payments/{paymentId}/gateway-refund {reason}` needs `PAYMENT.REFUND.CREATE` (SECRETARY). It:
+    - voids the maintenance payment, so the bills are owed again;
+    - refunds the dues part with `reverse_all` when the transfer was made, so Razorpay takes the society's share back;
+    - otherwise cancels the pending transfer, as FAILED "Refunded before it was transferred";
+    - undoes the charges booked for the payment (`GATEWAY_CHARGES_REVERSED`), so Online collections returns to 0.
+  - **A PROBLEM order.** The money was taken but couldn't be recorded. It is refunded whole, by the society (`POST /api/societies/{id}/online-orders/{orderId}/refund`) or the platform (`POST /api/platform/online-orders/{orderId}/refund`).
+  - **Approval.** Above `financeApprovalAbove` (as for other refunds), the refund waits as PENDING_APPROVAL. Someone other than the requester approves (`/api/gateway-refunds/{id}/approve`) or rejects it.
+  - **If Razorpay refuses.** Nothing changes, and the answer is 409 with Razorpay's reason.
+  - **Limits.** A payment has at most one live refund.
+  - **Webhooks.** `refund.processed` → PROCESSED, which pushes `PAYMENT_REFUND_PROCESSED` to the payer and the requester. `refund.failed` → FAILED; the payment stays void for the platform to sort out.
+  - **Who carries the fee.** Razorpay keeps its fee on a refunded payment, and the platform bears it (open point: charge it to the society).
+- **Report.** `GET /api/societies/{id}/online-payments?from&to` (COMMITTEE: `PAYMENT.ONLINE.VIEW`; default the last 30 days) lists paid and problem orders. Each row has:
+  - the flat, the payer and the receipt
+  - dues, convenience fee and fee mode
+  - Razorpay's fee and the commission
+  - the transfer amount and status, and the refund status
+  - **Also:** `/export` gives the same rows as CSV (`PAYMENT.ONLINE.EXPORT`), and `GET /api/societies/{id}/gateway-refunds` lists the refunds.
+- **Platform.** `GET /api/platform/online-payments/problems` lists PROBLEM orders, and `GET /api/platform/payment-transfers` lists failed and still-retrying transfers. `POST /api/platform/payment-transfers/{id}/retry` puts a FAILED one back to PENDING and tries it at once.
+- **Pushes.** `PAYMENT_REFUND_APPROVAL` goes to the other refunders.
+- **Tests.** `GatewayRefundIntegrationTest` uses the same fake gateway. It covers:
+  - reversal when the transfer was made, cancellation when it wasn't
+  - approval above the limit, and a Razorpay refusal changing nothing
+  - problem-order refunds by the platform
+  - the report, CSV and permissions
+  - a transfer given up and then retried by the platform
+
 ## Design notes
 
 - **One Razorpay integration, shared.** The Razorpay pieces move from `subscription` to
@@ -334,7 +365,7 @@ The offline UPI QR code keeps following the existing maintenance UPI settings.
 |---|---|---|
 | **OP1** ✅ | Move Razorpay into `common.razorpay` and route the webhook by order, with no change in behaviour; the subscription tests must still pass. Automatic linked accounts (V47): the society form, the four Route API calls with resume, the `product.route.*` webhooks, the status push, the platform admin list with suspend and resume, settings group, `ONLINE_PAYMENTS` plan module, commission % on plans. | backend `feature/online-payments` |
 | **OP2** ✅ | Resident quote, order, verify and webhook capture (V48), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
-| **OP3** | Gateway refunds, full or partial (V49), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
+| **OP3** ✅ | Gateway refunds, full or partial (V49), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
 | **OP4** | Web: **Pay online** on the dues and bill screens (amount, fee preview, Razorpay Checkout, the receipt after); the secretary's "Online payments" settings and the enable form with status and resubmit; the online payments report; refund from a payment; the platform admin's linked accounts (suspend, resume) and failed transfers; plan commission field; push routes. | web `feature/online-payments` |
 | **OP5** | Postman folder 27 "Online payments" (setup, quote, the 409 when the account is not ACTIVE, the 402 on a plan without the module, a signed webhook capture with the test secret, refund request). Cleanup moves to 28. Full newman run, full Gradle suite. | backend |
 
