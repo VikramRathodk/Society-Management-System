@@ -12,7 +12,7 @@ A package is created only when its module's first feature is built, and is then 
 Each built module has its own doc in [docs/modules/](modules/) (rules, endpoints, permissions, tables):
 [auth](modules/auth.md) · [authorization](modules/authorization.md) · [user](modules/user.md) ·
 [society](modules/society.md) · [visitor](modules/visitor.md) · [notice](modules/notice.md) ·
-[complaint](modules/complaint.md) · [maintenance](modules/maintenance.md) · [finance](modules/finance.md) · [policy](modules/policy.md) · [notification](modules/notification.md).
+[complaint](modules/complaint.md) · [maintenance](modules/maintenance.md) · [finance](modules/finance.md) · [policy](modules/policy.md) · [staff](modules/staff.md) · [notification](modules/notification.md).
 
 **Status:** ✅ built · 🟡 partly built / folded into another module · ⏳ planned (blocked or deferred) · — not started
 
@@ -28,7 +28,7 @@ Each built module has its own doc in [docs/modules/](modules/) (rules, endpoints
 | 8 | Invitation Management | `invitation` | ✅ | V17–V18: invite by rank or (residents) onto their own flat with committee approval, link + QR, accept as new or existing user, revoke, resend/renew, decline, expiry, per-flat limit, pushes; web screens. See [invitation](modules/invitation.md). |
 | 9 | Resident & Membership | `user` (`UserRole`) | 🟡 | A role assignment with a flat *is* the residency today; `resident_type` on the user. Move to *`resident`* when membership gets its own workflow (move-in/out, tenancy). |
 | 10 | Visitor Management | `visitor` | ✅ | M3. Gate flow, approvals, override, photo, CSV export, push. |
-| 11 | Staff Management | *`staff`* | ⏳ | Planned 2026-11-19 on `feature/staff-parking`: domestic help (residents add, committee verifies, one person linked to many flats) and society staff; 6-digit code / QR check-in and out at the gate with arrival pushes; attendance; block list. Core (every plan). `StaffMember` moves out of `society`. See [staff](modules/staff.md) (steps ST1–ST4). |
+| 11 | Staff Management | `staff` | ✅ | Built 2026-11-22 on `feature/staff` in both repos (V40–V41): registry (ST1), gate check-in/out, auto check-out and attendance (ST2), web pages (ST3), Postman folder 24 (ST4). Not merged yet. Planned 2026-11-19: domestic help (residents add, committee verifies, one person linked to many flats) and society staff; 6-digit code / QR check-in and out at the gate with arrival pushes; attendance; block list. Core (every plan). `StaffMember` moved out of `society`. See [staff](modules/staff.md) (steps ST1–ST4). |
 | 12 | Vendor Management | *`vendor`* | — | |
 | 13 | Complaint Management | `complaint` | ✅ | M5. Flat-owned tickets, status workflow, activity timeline, CSV export, push. |
 | 14 | Maintenance Management | `maintenance` | ✅ | M7a–M7c: settings and charge heads, billing cycles, bills with frozen lines, waive, offline payments with receipts and void, late fees, opening balances, dues/defaulters reports and reminders, CSV exports, push; advance payments kept as credit and refunds of credit (V21). Web screens (dues, bills, payments and receipts, cycles, opening balances, settings) and a Postman folder. See [maintenance.md](modules/maintenance.md). |

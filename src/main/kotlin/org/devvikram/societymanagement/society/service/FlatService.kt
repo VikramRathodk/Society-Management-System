@@ -36,6 +36,10 @@ class FlatService(
     @Transactional(readOnly = true)
     fun societyIdOf(flatId: Long): Long = getById(flatId).wing.society.id!!
 
+    // "A-101": wing and flat number, as shown to guards and on lists.
+    @Transactional(readOnly = true)
+    fun labelOf(flatId: Long): String = getById(flatId).let { "${it.wing.name}-${it.flatNumber}" }
+
     fun listByWing(wingId: Long): List<Flat> = flatRepository.findByWingId(wingId)
 
     // A null areaSqft leaves the area unchanged.

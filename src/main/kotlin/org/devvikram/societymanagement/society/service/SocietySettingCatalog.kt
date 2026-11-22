@@ -11,6 +11,7 @@ enum class SettingGroup(val label: String) {
     FINANCE("Finance & accounts"),
     POLICIES("Rules & policies"),
     GOVERNANCE("Meetings & governance"),
+    STAFF("Staff & domestic help"),
 }
 
 // What one setting is. Values are stored as text: "true"/"false", a whole number, or the string itself.
@@ -25,6 +26,9 @@ data class SettingDefinition(
     val max: Long? = null,
     val maxLength: Int? = null,
     val options: List<String> = emptyList(),
+    // TEXT only: a non-empty value must match it; `formatHint` says how, in the error.
+    val format: Regex? = null,
+    val formatHint: String? = null,
 ) {
     init {
         require(type != SettingType.CHOICE || options.isNotEmpty()) { "Setting $key needs options" }
@@ -47,6 +51,7 @@ data class SettingDefinition(
         SettingType.TEXT -> {
             val text = (raw as? String ?: invalid("text")).trim()
             if (maxLength != null && text.length > maxLength) invalid("at most $maxLength characters")
+            if (format != null && text.isNotEmpty() && !format.matches(text)) invalid(formatHint ?: "in the expected format")
             text
         }
         SettingType.CHOICE -> {
@@ -94,6 +99,10 @@ object SocietySettingKeys {
     const val GENERAL_QUORUM_CAP = "generalQuorumCap"
     const val COMMITTEE_QUORUM_PERCENT = "committeeQuorumPercent"
     const val MEETING_REMINDER_HOURS = "meetingReminderHours"
+    const val STAFF_VERIFICATION_REQUIRED = "staffVerificationRequired"
+    const val STAFF_ARRIVAL_PUSH_DEFAULT = "staffArrivalPushDefault"
+    const val STAFF_AUTO_CHECKOUT_TIME = "staffAutoCheckoutTime"
+    const val MAX_STAFF_PER_FLAT = "maxStaffPerFlat"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -301,6 +310,46 @@ object SocietySettingCatalog {
             defaultValue = "24",
             min = 0,
             max = 168,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.STAFF_VERIFICATION_REQUIRED,
+            group = SettingGroup.STAFF,
+            label = "Residents' staff need committee verification",
+            description = "On: help a resident adds can't check in at the gate until a committee member checks " +
+                "their ID and verifies them. Off: they are verified as soon as they are added.",
+            type = SettingType.BOOLEAN,
+            defaultValue = "true",
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.STAFF_ARRIVAL_PUSH_DEFAULT,
+            group = SettingGroup.STAFF,
+            label = "Arrival notifications on by default",
+            description = "Whether a flat is notified when its help checks in and out, for newly linked help. " +
+                "Each flat can still turn it on or off per person.",
+            type = SettingType.BOOLEAN,
+            defaultValue = "true",
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.STAFF_AUTO_CHECKOUT_TIME,
+            group = SettingGroup.STAFF,
+            label = "Automatic check-out time",
+            description = "Staff still checked in at this time (24-hour, e.g. 23:00) are checked out and marked " +
+                "\"auto check-out\". Empty means never.",
+            type = SettingType.TEXT,
+            defaultValue = "23:00",
+            maxLength = 5,
+            format = Regex("([01][0-9]|2[0-3]):[0-5][0-9]"),
+            formatHint = "a 24-hour time like 23:00, or empty",
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_STAFF_PER_FLAT,
+            group = SettingGroup.STAFF,
+            label = "Most staff per flat",
+            description = "How many people may work for one flat at a time. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "10",
+            min = 0,
+            max = 100,
         ),
     )
 
