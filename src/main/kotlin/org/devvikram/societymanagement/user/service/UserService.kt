@@ -1,5 +1,6 @@
 package org.devvikram.societymanagement.user.service
 
+import org.devvikram.societymanagement.authorization.PermissionCleanup
 import org.devvikram.societymanagement.authorization.model.RoleScope
 import org.devvikram.societymanagement.authorization.repository.RoleRepository
 import org.devvikram.societymanagement.common.exception.ConflictException
@@ -24,6 +25,8 @@ class UserService(
     private val societyRepository: SocietyRepository,
     private val flatRepository: FlatRepository,
     private val passwordEncoder: PasswordEncoder,
+    // Drops a person's own permission adjustments in a society once they hold no role there.
+    private val permissionCleanup: PermissionCleanup,
 ) {
     @Transactional
     fun createUser(command: CreateUserCommand): User =
@@ -91,7 +94,12 @@ class UserService(
 
     @Transactional
     fun removeRole(userId: Long, assignmentId: Long) {
-        userRoleRepository.delete(getRoleAssignment(userId, assignmentId))
+        val assignment = getRoleAssignment(userId, assignmentId)
+        val societyId = assignment.society?.id
+        userRoleRepository.delete(assignment)
+        if (societyId != null && userRoleRepository.findByUserId(userId).none { it.society?.id == societyId }) {
+            permissionCleanup.forgetMember(societyId, userId)
+        }
     }
 
     fun getRoleAssignment(userId: Long, assignmentId: Long): UserRole =
@@ -109,6 +117,9 @@ class UserService(
     fun getByPhone(phone: String): User? = userRepository.findByPhone(phone)
 
     fun getAll(): List<User> = userRepository.findAll()
+
+    fun namesOf(ids: Collection<Long>): Map<Long, String> =
+        if (ids.isEmpty()) emptyMap() else userRepository.findAllById(ids).associate { it.id!! to it.name }
 
     // Users holding any role in one of these societies.
     fun getAllInSocieties(societyIds: Collection<Long>): List<User> =
