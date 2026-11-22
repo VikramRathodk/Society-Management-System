@@ -12,6 +12,7 @@ enum class SettingGroup(val label: String) {
     POLICIES("Rules & policies"),
     GOVERNANCE("Meetings & governance"),
     STAFF("Staff & domestic help"),
+    PARKING("Parking"),
 }
 
 // What one setting is. Values are stored as text: "true"/"false", a whole number, or the string itself.
@@ -103,6 +104,8 @@ object SocietySettingKeys {
     const val STAFF_ARRIVAL_PUSH_DEFAULT = "staffArrivalPushDefault"
     const val STAFF_AUTO_CHECKOUT_TIME = "staffAutoCheckoutTime"
     const val MAX_STAFF_PER_FLAT = "maxStaffPerFlat"
+    const val MAX_CAR_SLOTS_PER_FLAT = "maxCarSlotsPerFlat"
+    const val MAX_BIKE_SLOTS_PER_FLAT = "maxBikeSlotsPerFlat"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -350,6 +353,27 @@ object SocietySettingCatalog {
             defaultValue = "10",
             min = 0,
             max = 100,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_CAR_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most car slots per flat",
+            description = "Car slots a flat holds plus the car slots it is waiting for. The committee can't allot " +
+                "beyond it either. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "1",
+            min = 0,
+            max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_BIKE_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most two-wheeler slots per flat",
+            description = "Bike slots a flat holds plus the bike slots it is waiting for. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "2",
+            min = 0,
+            max = 20,
         ),
     )
 

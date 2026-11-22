@@ -29,6 +29,8 @@ class ModuleDependencyTest {
         "governance" to setOf("common", "authorization", "society", "user", "notification", "notice", "policy"),
         "subscription" to setOf("common", "authorization", "society", "user", "notification"),
         "staff" to setOf("common", "authorization", "society", "user", "notification"),
+        // Later steps add maintenance (flat charges, bill lines) and visitor (visitor slots).
+        "parking" to setOf("common", "authorization", "society", "user", "notification"),
     )
 
     private val root = "org.devvikram.societymanagement"

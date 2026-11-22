@@ -90,6 +90,7 @@ class SubscriptionGate(
             "FINANCE" -> PlanModule.FINANCE
             "POLICY" -> PlanModule.POLICIES
             "GOVERNANCE" -> PlanModule.GOVERNANCE
+            "PARKING" -> PlanModule.PARKING
             else -> null
         }
 
@@ -101,6 +102,7 @@ class SubscriptionGate(
             PlanModule.FINANCE -> "Finance and accounts"
             PlanModule.POLICIES -> "Policies"
             PlanModule.GOVERNANCE -> "Meetings and governance"
+            PlanModule.PARKING -> "Parking"
             PlanModule.ALL -> "Everything"
         }
     }
