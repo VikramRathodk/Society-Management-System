@@ -21,12 +21,14 @@ platform, which would change it for everyone.
    society) → **person adjustments** (added/removed for this person in this society). A removal at
    the person layer beats an addition at the role layer and vice versa: the layer closest to the person
    wins.
-2. **Who may edit:** SECRETARY and ADMIN of the society (and the platform's SUPER_ADMIN). CHAIRMAN and
-   COMMITTEE can **view** the matrix but not change it. New permission `SOCIETY.PERMISSION.UPDATE`
-   (SECRETARY) and `SOCIETY.PERMISSION.VIEW` (COMMITTEE).
+2. **Who may edit:** COMMITTEE and above in the society (committee, chairman, secretary, admin; and the
+   platform's SUPER_ADMIN), each within the ceiling below. New permissions `SOCIETY.PERMISSION.UPDATE`
+   and `SOCIETY.PERMISSION.VIEW`, both on COMMITTEE (V39, 2026-11-22, moved UPDATE down from SECRETARY).
 3. **Ceiling.** An editor changes only **roles and people ranked below them** (secretary: CHAIRMAN,
    COMMITTEE, GUARD, RESIDENT and their holders; admin: also SECRETARY), and can **grant only
-   permissions they hold themselves** in that society. **Nobody edits their own permissions.** A person
+   permissions they hold themselves** in that society. Committee edits RESIDENT and residents;
+   chairman edits COMMITTEE, RESIDENT and their holders (not GUARD, which ranks under the secretary).
+   **Nobody edits their own permissions.** A person
    holding several roles is edited only by someone who outranks all of them.
 4. **Locked permissions** never editable by a society: platform and system codes (`SYSTEM.*`, platform
    billing, platform onboarding), the subscription/billing codes, and the permission-editing codes
@@ -54,7 +56,7 @@ platform, which would change it for everyone.
 | Action | Who | Permission |
 |---|---|---|
 | See the permission matrix of roles and people, the history | COMMITTEE and above | `SOCIETY.PERMISSION.VIEW` |
-| Change a lower role's permissions in this society; add/remove a lower-ranked person's permissions; reset; presets; copy | SECRETARY and above, ceiling as above | `SOCIETY.PERMISSION.UPDATE` |
+| Change a lower role's permissions in this society; add/remove a lower-ranked person's permissions; reset; presets; copy | COMMITTEE and above, ceiling as above | `SOCIETY.PERMISSION.UPDATE` |
 | Same for every society | SUPER_ADMIN | platform |
 
 ## Data (next free migration, planned)
@@ -157,7 +159,8 @@ platform, which would change it for everyone.
 
 1. **What:** both — a role per society and single permissions per person.
 2. **Ceiling:** only lower ranks, only permissions the editor holds, never oneself.
-3. **Editors:** SECRETARY and ADMIN (chairman and committee can view).
+3. **Editors:** SECRETARY and ADMIN (chairman and committee can view). *Changed 2026-11-22: chairman
+   and committee edit too, within the ceiling (V39).*
 4. **Safety:** audit history, notify the person, reset to default, copy from a person and presets.
 
 My calls (say if you want them changed): the closest layer wins; role adjustments don't flow up to

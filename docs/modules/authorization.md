@@ -28,7 +28,7 @@ Dynamic roles and hierarchical permission codes. Status: ✅ built (M1, dynamic 
   stays on their own flat when they hold only flat roles there. Every check above sees the result, so
   modules need nothing extra. Locked codes (`PermissionLocks`: system, platform, complex, subscription,
   applications, permission editing, society create/delete) are never changed by a society.
-  Editors (`SOCIETY.PERMISSION.UPDATE`, secretary and above) change only lower roles and lower-ranked
+  Editors (`SOCIETY.PERMISSION.UPDATE`, committee and above) change only lower roles and lower-ranked
   people, never themselves, and can give only codes they hold (`Access.holds`).
 
 ## Endpoints

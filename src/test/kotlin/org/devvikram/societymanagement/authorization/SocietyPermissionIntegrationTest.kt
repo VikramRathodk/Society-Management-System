@@ -213,16 +213,32 @@ class SocietyPermissionIntegrationTest {
     }
 
     @Test
-    fun `chairman and committee may look but not change`() {
+    fun `chairman and committee edit the roles and people below them`() {
+        val otherCommittee = user("COMMITTEE")
         call(committee, HttpMethod.GET, "/api/societies/$societyId/roles/permissions").andExpect(status().isOk)
-        call(committee, HttpMethod.GET, "/api/societies/$societyId/members/${guard.id}/permissions")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.editable").value(false))
         call(committee, HttpMethod.GET, "/api/societies/$societyId/permissions/catalog")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$[?(@.code == '${Permissions.NOTICE_POST_CREATE}')].canGrant").value(false))
+            .andExpect(jsonPath("$[?(@.code == '${Permissions.NOTICE_POST_CREATE}')].canGrant").value(true))
+
+        // Committee: residents only.
+        call(committee, HttpMethod.GET, "/api/societies/$societyId/members/${resident.id}/permissions")
+            .andExpect(jsonPath("$.editable").value(true))
+        changeMember(committee, resident, grant = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isOk)
+        changeRole(committee, "RESIDENT", revoke = listOf(Permissions.COMPLAINT_TICKET_CREATE)).andExpect(status().isOk)
+        call(committee, HttpMethod.GET, "/api/societies/$societyId/members/${guard.id}/permissions")
+            .andExpect(jsonPath("$.editable").value(false))
+        changeMember(committee, guard, grant = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
+        changeMember(committee, otherCommittee, revoke = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
+        changeMember(committee, chairman, revoke = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
+        changeRole(committee, "COMMITTEE", revoke = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
+
+        // Chairman: committee and residents, not guards (they sit under the secretary).
+        changeMember(chairman, committee, revoke = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isOk)
+        changeRole(chairman, "COMMITTEE", revoke = listOf(Permissions.NOTICE_POST_MODERATE)).andExpect(status().isOk)
         changeRole(chairman, "GUARD", grant = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
         changeMember(chairman, guard, grant = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isForbidden)
+        changeMember(chairman, chairman, revoke = listOf(Permissions.NOTICE_POST_CREATE)).andExpect(status().isConflict)
+
         call(guard, HttpMethod.GET, "/api/societies/$societyId/roles/permissions").andExpect(status().isForbidden)
         call(resident, HttpMethod.GET, "/api/societies/$societyId/members/${guard.id}/permissions").andExpect(status().isForbidden)
     }
@@ -341,7 +357,7 @@ class SocietyPermissionIntegrationTest {
         call(committee, HttpMethod.GET, "/api/societies/$societyId/permission-presets")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$[0].name").value("Gate supervisor"))
-        call(committee, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody("Nope", listOf(create)))
+        call(guard, HttpMethod.POST, "/api/societies/$societyId/permission-presets", presetBody("Nope", listOf(create)))
             .andExpect(status().isForbidden)
 
         changeMember(secretary, guard, grant = listOf(Permissions.VISITOR_ENTRY_EXPORT)).andExpect(status().isOk)

@@ -13467,7 +13467,7 @@
                 "exec": [
                   "// Look up version 2's id, which is no longer the current text.",
                   "pm.sendRequest({",
-                  "    url: pm.collectionVariables.get(\"baseUrl\") + \"/api/policies/\" + pm.collectionVariables.get(\"policyId\"),",
+                  "    url: pm.variables.get(\"baseUrl\") + \"/api/policies/\" + pm.collectionVariables.get(\"policyId\"),",
                   "    header: { Authorization: \"Bearer \" + pm.collectionVariables.get(\"polResidentToken\") },",
                   "}, (err, res) => {",
                   "    pm.collectionVariables.set(\"polOldVersionId\", res.json().versions.find(v => v.number === 2).id);",
@@ -18321,7 +18321,7 @@
           ]
         },
         {
-          "name": "Committee reads the catalog: locked codes left out, nothing it may give",
+          "name": "Committee reads the catalog: locked codes left out, may give what it holds",
           "request": {
             "method": "GET",
             "header": [],
@@ -18346,7 +18346,7 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const list = pm.response.json();",
                   "pm.test(\"no subscription or permission-editing codes\", () => pm.expect(!list.some((p) => p.code.startsWith(\"SOCIETY.SUBSCRIPTION.\") || p.code.startsWith(\"SOCIETY.PERMISSION.\") || p.code.startsWith(\"SYSTEM.\"))).to.eql(true));",
-                  "pm.test(\"committee may give nothing\", () => pm.expect(list.every((p) => p.canGrant === false)).to.eql(true));"
+                  "pm.test(\"committee may give notice posting, which it holds\", () => pm.expect(list.some((p) => p.code === \"NOTICE.POST.CREATE\" && p.canGrant === true)).to.eql(true));"
                 ]
               }
             }
@@ -18383,7 +18383,7 @@
           ]
         },
         {
-          "name": "Committee lists the society roles (view only)",
+          "name": "Committee lists the society roles: residents editable, guards not",
           "request": {
             "method": "GET",
             "header": [],
@@ -18407,7 +18407,9 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const guard = pm.response.json().find((r) => r.role === \"GUARD\");",
-                  "pm.test(\"GUARD is listed, not editable by committee\", () => pm.expect(!!guard && guard.editable === false).to.eql(true));"
+                  "pm.test(\"GUARD is listed, not editable by committee\", () => pm.expect(!!guard && guard.editable === false).to.eql(true));",
+                  "const resident = pm.response.json().find((r) => r.role === \"RESIDENT\");",
+                  "pm.test(\"RESIDENT is editable by committee\", () => pm.expect(!!resident && resident.editable === true).to.eql(true));"
                 ]
               }
             }
@@ -18831,7 +18833,7 @@
           ]
         },
         {
-          "name": "Committee sees the resident’s permissions but cannot edit them",
+          "name": "Committee sees the resident’s permissions and may edit them",
           "request": {
             "method": "GET",
             "header": [],
@@ -18854,7 +18856,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"view only\", () => pm.expect(pm.response.json().editable === false && pm.response.json().added.includes(\"VISITOR.ENTRY.EXPORT\")).to.eql(true));"
+                  "pm.test(\"editable by committee\", () => pm.expect(pm.response.json().editable === true &&pm.response.json().added.includes(\"VISITOR.ENTRY.EXPORT\")).to.eql(true));"
                 ]
               }
             }
