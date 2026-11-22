@@ -8,7 +8,7 @@ receipt comes out at once, and the books are posted automatically.
 This plan was written on 2026-11-22 on backend branch `feature/online-payments`. Build steps OP1–OP5
 are below. It is a **paid module** (Standard and Premium).
 
-Status: **planned**. Nothing is built yet.
+Status: **planned**. Nothing is built yet. V46 is used by removing the free trial (see [subscription](subscription.md)), so this module's migrations start at V47.
 
 ## Before
 
@@ -34,17 +34,38 @@ invoices. That code already has:
      schedule.
    - The platform never keeps a society's money beyond that settlement delay.
    - Route must be enabled on the platform's Razorpay account. That is a one-time step with Razorpay.
-2. **Linked accounts: the society asks, the platform admin sets it up** (my suggestion, accepted).
-   - **The society asks.** The secretary submits an "Enable online payments" request from the society
-     settings: legal name, contact person, email and phone, PAN and business type.
-   - **No bank details are stored.** The app never stores bank account numbers. Razorpay collects them,
-     and the KYC, on its own onboarding form.
-   - **The platform admin finishes the setup.** They create the linked account in the Razorpay dashboard,
-     paste the `acc_…` id into the platform admin screen, and switch it to **ACTIVE** once Razorpay
-     activates it.
-   - **What the society sees.** The status (REQUESTED → IN_REVIEW → ACTIVE, or REJECTED with a reason) and
-     the bank's last 4 digits, which the admin types in so the society can confirm the account.
-   - **Suspending.** The admin can suspend a linked account, which stops new online payments.
+2. **Linked accounts are set up automatically, with no admin step** (changed 2026-11-22).
+   - **The form.** The secretary clicks **Enable online payments** and fills one form:
+     - the society's legal name, with business type "society"
+     - the society's PAN
+     - the registered address, filled in from the society's address
+     - a contact person with email and phone
+     - the **bank account**: number, IFSC and beneficiary name
+   - **The Razorpay calls.** The backend then creates the linked account through Razorpay's Route API,
+     in four calls:
+     1. `POST /v2/accounts` (`type: route`), which returns the account id (`acc_…`)
+     2. `POST /v2/accounts/{id}/stakeholders`
+     3. `POST /v2/accounts/{id}/products` (`route`, terms accepted)
+     4. `PATCH /v2/accounts/{id}/products/{productId}` with the settlement bank account
+   - **Resuming after a failure.** Each id is saved as soon as Razorpay returns it, so a failure halfway
+     resumes from that call on the next try. Every society gets its own linked account, and so its own
+     money.
+   - **Razorpay checks the details.** Razorpay checks the details and the bank account itself, with a
+     penny drop. That takes minutes or days. Its `product.route.*` webhooks move the status:
+     - SUBMITTED, then UNDER_REVIEW
+     - NEEDS_CLARIFICATION, with Razorpay's reasons; the secretary corrects the form and resubmits
+     - ACTIVATED
+     - or FAILED, when Razorpay refuses a call; the message is kept
+   - **What is stored.** The bank account number and the PAN are **sent to Razorpay and not stored**.
+     The app keeps the bank's last 4 digits, the IFSC and a masked PAN, for display only.
+   - **The platform admin.** No admin step is needed. The platform admin sees every linked account with
+     its status, and can **suspend** one (no new online payments) or resume it.
+   - **Prerequisite.** Razorpay must enable Route **and the linked-account API** on the platform's
+     account, a one-time request to Razorpay. Until then everything is built and tested with a fake
+     client. The profile category and subcategory sent to Razorpay are deployment settings: default
+     `housing` and `facility_management`, to be confirmed with Razorpay.
+   - **Platform invoices are unaffected.** Subscription payments are paid straight to the platform's own
+     Razorpay account, with no transfer, the same as today.
 3. **Who pays the gateway fee is a society setting** (`onlinePaymentFeeMode`):
    - `SOCIETY_ABSORBS` (the default): the resident pays exactly the dues, and Razorpay's fee plus GST
      comes out of the society's share.
@@ -111,11 +132,11 @@ collections.
 | Action | Who |
 |---|---|
 | Pay own flat's dues online | Resident (owner or tenant on the flat), with `MAINTENANCE.PAY_ONLINE` |
-| Request linked-account setup, see status | Secretary and above (`PAYMENT.SETUP`) |
+| Enable online payments (submit or resubmit the linked-account form), see status | Secretary and above (`PAYMENT.SETUP`) |
 | Fee mode, convenience value, minimum (settings) | Secretary and above |
 | See online payments report and transfer status | Committee and above (`PAYMENT.VIEW`) |
 | Refund an online payment | Secretary or treasurer (`PAYMENT.REFUND`), with approval if that setting is on |
-| Create, edit and suspend linked accounts; set commission per plan; retry transfers | Platform admin |
+| See every linked account, suspend or resume one; set commission per plan; retry transfers | Platform admin |
 
 ## Settings (new group "Online payments")
 
@@ -129,15 +150,19 @@ collections.
 
 ## Data (planned)
 
-**V46 `payment_linked_account`**:
-- `society_id` (unique), `razorpay_account_id` (nullable until set up), `status` (REQUESTED |
-  IN_REVIEW | ACTIVE | SUSPENDED | REJECTED), `reason`
-- what the society submitted: legal name, contact, email, phone, PAN, business type
-- `bank_last4`, `requested_by`/`requested_at`, `activated_at`, `updated_at`
+**V47 `payment_linked_account`**:
+- `society_id` (unique)
+- the Razorpay ids, each saved as soon as it comes back so a half-done setup resumes:
+  `razorpay_account_id`, `stakeholder_id`, `product_id`
+- `status` (DRAFT | SUBMITTED | UNDER_REVIEW | NEEDS_CLARIFICATION | ACTIVATED | FAILED | SUSPENDED),
+  `reason` (Razorpay's requirements or error)
+- what the society submitted, minus secrets: legal name, business type, contact name, email, phone,
+  address, `pan_masked`, `bank_last4`, `ifsc`, beneficiary name
+- `submitted_by`/`submitted_at`, `activated_at`, `suspended_by`/`suspended_at`, `updated_at`
 - `plan.online_payment_commission_percent` NUMERIC(5,2) default 0
 - the permissions above, and `ONLINE_PAYMENTS` added to Standard
 
-**V47 `maintenance_online_order`**:
+**V48 `maintenance_online_order`**:
 - `society_id`, `flat_id`, `bill_id` (optional "pay this first")
 - the amounts: `dues_amount`, `convenience_fee` and `amount`, in paise
 - Razorpay ids: `order_id` (unique) and `payment_id`
@@ -145,17 +170,17 @@ collections.
 - the actual `gateway_fee`/`gateway_tax`
 - `created_by`, `created_at`, `updated_at`
 
-**V47 `payment_transfer`**:
+**V48 `payment_transfer`**:
 - `online_order_id`, `razorpay_transfer_id`, `amount`, `commission`
 - `status` (PENDING | CREATED | PROCESSED | FAILED | REVERSED)
 - `attempts`, `error`
 
-**V47 `maintenance_payment`**:
+**V48 `maintenance_payment`**:
 - `method` gains **ONLINE**
 - new column `gateway_payment_id` (unique where not null)
 - the online-collections and bank-charges ledgers are added to existing charts in a DO block, like V44
 
-**V48 `payment_gateway_refund`**:
+**V49 `payment_gateway_refund`**:
 - `payment_id`, `amount`, `razorpay_refund_id`, `status` (PENDING_APPROVAL | REQUESTED | PROCESSED |
   FAILED)
 - `reason`, `requested_by`, `approved_by`
@@ -194,7 +219,7 @@ collections.
 | `MAINTENANCE_ONLINE_PAID` | the payer: "₹X received, receipt R-…" (the existing payment push goes to the treasurer) |
 | `PAYMENT_TRANSFER_FAILED` | platform admin (email), and the secretary if not fixed within a day |
 | `PAYMENT_REFUND_PROCESSED` | the payer, and the person who requested the refund |
-| `PAYMENT_ACCOUNT_STATUS` | secretary, when the linked account becomes ACTIVE or REJECTED |
+| `PAYMENT_ACCOUNT_STATUS` | secretary, when the linked account is ACTIVATED, NEEDS_CLARIFICATION or FAILED, or is suspended |
 
 ## Endpoints (planned)
 
@@ -205,16 +230,19 @@ collections.
 - `POST /api/flats/{flatId}/online-payments/verify` with `{orderId, paymentId, signature}` → receipt
 
 **Society**
-- `GET` / `POST /api/societies/{id}/payment-account`: the status, and the request to enable online
-  payments
+- `GET /api/societies/{id}/payment-account`: the status, the masked details and Razorpay's
+  requirements
+- `POST /api/societies/{id}/payment-account` with the form: creates or resumes the linked account.
+  `PUT` is the same form, to resubmit after NEEDS_CLARIFICATION or FAILED, and updates the bank account
+  on Razorpay too
 - `GET /api/societies/{id}/online-payments?from&to`: payments with fee, commission, transfer status and
   CSV
 - `POST /api/maintenance/payments/{id}/gateway-refund` with `{amount, reason}`, then approve or reject
   through the existing refund approval
 
 **Platform admin**
-- `GET /api/platform/payment-accounts` and `PUT /api/platform/payment-accounts/{societyId}`: the
-  `acc_` id, last 4 digits, status and reason
+- `GET /api/platform/payment-accounts`: every society's linked account and status
+- `POST /api/platform/payment-accounts/{societyId}/suspend` and `/resume`, with a reason
 - `POST /api/platform/payment-transfers/{id}/retry`, and `GET` for failed or stuck transfers
 - `PUT /api/platform/plans/{id}`: gains the commission %
 
@@ -232,10 +260,10 @@ collections.
 
 | Step | What | Branch |
 |---|---|---|
-| **OP1** | Move Razorpay into `common.razorpay` and route the webhook by order, with no change in behaviour; the subscription tests must still pass. Linked accounts (V46): the society request, the platform admin screen and endpoints, the status push, settings group, `ONLINE_PAYMENTS` plan module, commission % on plans. | backend `feature/online-payments` |
-| **OP2** | Resident quote, order, verify and webhook capture (V47), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
-| **OP3** | Gateway refunds, full or partial (V48), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
-| **OP4** | Web: **Pay online** on the dues and bill screens (amount, fee preview, Razorpay Checkout, the receipt after); the secretary's "Online payments" settings and request card with status; the online payments report; refund from a payment; platform admin linked accounts and failed transfers; plan commission field; push routes. | web `feature/online-payments` |
+| **OP1** | Move Razorpay into `common.razorpay` and route the webhook by order, with no change in behaviour; the subscription tests must still pass. Automatic linked accounts (V47): the society form, the four Route API calls with resume, the `product.route.*` webhooks, the status push, the platform admin list with suspend and resume, settings group, `ONLINE_PAYMENTS` plan module, commission % on plans. | backend `feature/online-payments` |
+| **OP2** | Resident quote, order, verify and webhook capture (V48), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
+| **OP3** | Gateway refunds, full or partial (V49), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
+| **OP4** | Web: **Pay online** on the dues and bill screens (amount, fee preview, Razorpay Checkout, the receipt after); the secretary's "Online payments" settings and the enable form with status and resubmit; the online payments report; refund from a payment; the platform admin's linked accounts (suspend, resume) and failed transfers; plan commission field; push routes. | web `feature/online-payments` |
 | **OP5** | Postman folder 27 "Online payments" (setup, quote, the 409 when the account is not ACTIVE, the 402 on a plan without the module, a signed webhook capture with the test secret, refund request). Cleanup moves to 28. Full newman run, full Gradle suite. | backend |
 
 ## Open points (to check while building, not product decisions)
