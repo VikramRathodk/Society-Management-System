@@ -117,10 +117,13 @@ class PaymentAccountService(
                 account.razorpayAccountId!!, account.productId!!, SettlementAccount(clean.accountNumber, clean.ifsc, clean.beneficiaryName),
             )
             account = record(account, product.activationStatus, product.requirements)
-        } catch (e: RazorpayApiException) {
+        } catch (e: RuntimeException) {
+            // Razorpay refused a step, or the platform has no Razorpay keys yet (ConflictException).
+            if (e !is RazorpayApiException && e !is ConflictException) throw e
             log.info("Razorpay refused the linked account of society {}: {}", societyId, e.message)
             account.status = PaymentAccountStatus.FAILED
-            account.reason = (e.field?.let { "$it: " } ?: "").plus(e.message).take(500)
+            val field = (e as? RazorpayApiException)?.field
+            account.reason = (field?.let { "$it: " } ?: "").plus(e.message).take(500)
             account.updatedAt = Instant.now()
             account = repository.save(account)
             events.publishEvent(PaymentAccountStatusChanged(societyId, account.status, account.reason))

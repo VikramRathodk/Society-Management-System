@@ -367,7 +367,7 @@ The offline UPI QR code keeps following the existing maintenance UPI settings.
 | **OP2** ✅ | Resident quote, order, verify and webhook capture (V48), `ONLINE` method, oldest-first allocation, convenience fee or the society absorbing the fee, the post-commit transfer job with retry, the transfer webhooks, ledgers and postings, pushes. Integration tests with the fake client, including a duplicate webhook, signature first and then the webhook, and a dues change while paying. | backend |
 | **OP3** ✅ | Gateway refunds, full or partial (V49), with approval, `reverse_all`, the refund webhooks and postings. Online payments report and CSV, and the platform admin's failed-transfer list with retry. Docs. | backend |
 | **OP4** | Web: **Pay online** on the dues and bill screens (amount, fee preview, Razorpay Checkout, the receipt after); the secretary's "Online payments" settings and the enable form with status and resubmit; the online payments report; refund from a payment; the platform admin's linked accounts (suspend, resume) and failed transfers; plan commission field; push routes. | web `feature/online-payments` |
-| **OP5** | Postman folder 27 "Online payments" (setup, quote, the 409 when the account is not ACTIVE, the 402 on a plan without the module, a signed webhook capture with the test secret, refund request). Cleanup moves to 28. Full newman run, full Gradle suite. | backend |
+| **OP5** | Postman folder 26 "Online payments" (setup, quote, the 409 when the account is not ACTIVE, the 402 on a plan without the module, a signed webhook capture with the test secret, refund request). Cleanup moves to 27. Full newman run, full Gradle suite. | backend |
 
 ## Open points (to check while building, not product decisions)
 
