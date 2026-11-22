@@ -4,15 +4,16 @@ Who works in the society and when they come and go: **domestic help** that resid
 cooks, drivers, nannies — often working for several flats) and the **society's own staff** (guards,
 housekeeping, gardener, plumber, electrician, manager). One registry, verified by the committee, with a
 personal entry code for each person so the guard checks them in and out in seconds and the flats they
-work for get a push. Planned 2026-11-19 on backend branch `feature/staff-parking` (on top of
-`feature/subscription`); build steps ST1–ST4 below, then [parking](parking.md) on the same branch.
+work for get a push. Planned 2026-11-19 (the plan was merged to master with society permissions);
+built on backend branch `feature/staff` off master, steps ST1–ST4 below, then [parking](parking.md).
+Status: **ST1 done 2026-11-22** (registry, V40); ST2–ST4 to do.
 
-## Today
+## Before
 
-`staff_member` exists in `society` as schema only (V1: name, phone, photo URL, type, ID proof URL,
-optional flat, active) with a bare repository and no endpoints. Domestic help comes in through the
-visitor flow every single day — logged, approved and marked in like a stranger — or isn't logged at
-all. Nobody knows who the society's sweeper is or whether the cook's ID was ever checked.
+`staff_member` existed in `society` as schema only (V1: name, phone, photo URL, type, ID proof URL,
+optional flat, active) with a bare repository and no endpoints. Domestic help came in through the
+visitor flow every single day — logged, approved and marked in like a stranger — or wasn't logged at
+all. Nobody knew who the society's sweeper was or whether the cook's ID was ever checked.
 
 ## Decisions (product owner, 2026-11-19)
 
@@ -70,20 +71,55 @@ phone. Phone numbers are visible to the flats the person works for and to the co
 - `staffAutoCheckoutTime` ("23:00", report zone; empty = never) — when open entries are closed.
 - `maxStaffPerFlat` (10; 0 = no limit) — active work links per flat.
 
-## Data (V38–V39, planned)
+## Data (V40 built; V41 planned)
+
+V38–V39 went to society permissions, so staff starts at V40.
 
 - `staff_member` (moved from `society` to the new `staff` package; the V1 table is altered, not
-  recreated): + kind (DOMESTIC | SOCIETY), status (PENDING | VERIFIED | REJECTED), rejection reason,
-  verified by/at, blocked (bool), block reason, blocked by/at, entry code (unique per society), photo
-  and ID proof stored like other attachments (key/name/type/size; the V1 URL columns are dropped), ID
-  type and last 4 digits, phone unique per society (normalised), created/updated by and at.
-  Society staff only: designation, shift start/end, monthly salary, joined on, left on, user id.
-- `staff_flat_link`: staff, flat, work, days (set of weekdays), time from/to, notify on entry, started
-  on, ended on, added by — one active link per staff and flat.
-- `staff_block_event`: staff, blocked/unblocked, reason, by, at (history).
-- `staff_entry` (V39): staff, society, in at, in by (guard), out at, out by, auto check-out (bool) — at
-  most one open entry per person (partial unique index); attendance is computed from it.
-- Permissions as in the table above, seeded by rank like the other modules.
+  recreated, V40): + kind (DOMESTIC | SOCIETY), status (PENDING | VERIFIED | REJECTED), rejection
+  reason, verified by/at, rejected by/at, blocked (bool), block reason, blocked by/at, entry code (6
+  digits, unique per society), photo (key/type) and ID proof (key/name/type/size; the V1 URL columns,
+  `flat_id` and `is_active` are dropped), ID type and last 4 characters, phone unique per society
+  (normalised to 10 digits), created/updated by and at. Society staff only: designation, shift
+  start/end, monthly salary, joined on, left on, user id. A V1 row's flat became its first link.
+- `staff_flat_link` (V40): staff, flat (cascade with the flat), work, days (MON..SUN), time from/to,
+  notify, started on, ended on/by, added by/at — one active link per staff and flat (partial unique
+  index).
+- `staff_block_event` (V40): staff, blocked/unblocked, reason, by, at (history).
+- `staff_entry` (V41, ST2): staff, society, in at, in by (guard), out at, out by, auto check-out (bool)
+  — at most one open entry per person (partial unique index); attendance is computed from it.
+- Permissions (V40, all of them, ST2's gate ones too): RESIDENT gets the V2-reserved
+  `STAFF.MEMBER.VIEW/CREATE/UPDATE` (COMMITTEE inherits them society-wide); COMMITTEE
+  `STAFF.DIRECTORY.VIEW`, `STAFF.MEMBER.VERIFY`, `STAFF.MEMBER.BLOCK`, `STAFF.ATTENDANCE.EXPORT`;
+  SECRETARY `STAFF.SOCIETY.MANAGE`; GUARD (and so SECRETARY and above) `STAFF.ENTRY.VIEW/CREATE`.
+  `STAFF.MEMBER.DELETE` stays unused: people are rejected, blocked or unlinked, never deleted.
+
+## What ST1 does (as built)
+
+- **Adding help** (`POST /api/flats/{flatId}/staff`, multipart form fields + optional `photo` and
+  `idProof` parts): phone required (Indian mobile; +91, spaces and dashes dropped); an ID number keeps
+  only its last 4 characters and needs an ID type. A phone already in the society answers 409 ("link
+  them instead"). PENDING unless `staffVerificationRequired` is off **or the one adding is the committee**
+  (their additions are verified at once). Pending people are pushed to everyone with
+  `STAFF.MEMBER.VERIFY`.
+- **Linking** a registered person (after `GET …/staff/lookup?phone=&flatId=`, which shows only name,
+  type, photo, verified, blocked and whether this flat already has them): refused for blocked,
+  rejected and departed (left on) people and when the flat already has them; `maxStaffPerFlat` counts
+  active links. `notify` defaults to `staffArrivalPushDefault`.
+- **Editing**: the committee anyone; the secretary society staff (and only they change employment
+  details); a resident only DOMESTIC help they added that isn't verified yet. A resident's change to a
+  REJECTED person (details, photo or ID proof) sends them back to PENDING for the committee.
+- **Verify / reject / block / unblock / regenerate code**: reject needs a reason and only a pending
+  person (a verified one is blocked instead); verify also works on a rejected person; block needs a
+  reason, unblock may give one; both go to the history shown on the person's page. Reviews push the
+  resident who added them; a block pushes the residents of every flat with an active link.
+- **What each caller sees** (`view` in the response): FULL for the committee (and the secretary for
+  society staff) — salary only for `STAFF.SOCIETY.MANAGE`; FLAT for residents of a flat the person
+  works or worked for — phone, entry code and rejection reason, only that flat's links, never the ID;
+  GATE for guards — name, type, status, block reason and the active flats; never phone, ID, code,
+  salary or employment details. The ID proof file is committee only.
+- **ID card** (`GET /api/staff/{id}/card`): committee, secretary and the person's flats; the QR payload
+  is `STAFF:<societyId>:<entry code>`. Codes never start with 0.
 
 ## Pushes
 
@@ -91,16 +127,25 @@ phone. Phone numbers are visible to the flats the person works for and to the co
 resident), `STAFF_BLOCKED` (every linked flat), `STAFF_ARRIVED` / `STAFF_LEFT` (linked flats with
 notify on).
 
-## Endpoints (planned)
+## Endpoints
 
-- `GET /api/societies/{id}/staff?kind=&status=&type=&q=` — directory (committee) ·
-  `GET /api/flats/{flatId}/staff` — a flat's staff with links.
-- `POST /api/flats/{flatId}/staff` (multipart: details, photo, ID proof) — add domestic help;
-  `GET /api/societies/{id}/staff/lookup?phone=` — the existing person to link, if any;
+Built in ST1:
+
+- `GET /api/societies/{id}/staff?kind=&status=&type=&blocked=&q=` — directory (committee; q matches
+  name, phone or the exact code) · `GET /api/flats/{flatId}/staff?includeEnded=` — a flat's staff with
+  that flat's links.
+- `POST /api/flats/{flatId}/staff` (multipart: fields, `photo`, `idProof`) — add domestic help;
+  `GET /api/societies/{id}/staff/lookup?phone=&flatId=` — the existing person to link, or 404;
   `POST /api/flats/{flatId}/staff/{staffId}/link`, `PUT …/link`, `POST …/link/end`.
-- `POST /api/staff/{id}/verify`, `/reject {reason}`, `/block {reason}`, `/unblock`, `/regenerate-code`.
-- `POST /api/societies/{id}/staff/society` and `PUT /api/staff/{id}` — society staff (secretary).
+- `POST /api/staff/{id}/verify`, `/reject {reason}`, `/block {reason}`, `/unblock {reason?}`,
+  `/regenerate-code`.
+- `POST /api/societies/{id}/staff/society` (secretary) and `PUT /api/staff/{id}` (details; `society`
+  object for employment details); `PUT /api/staff/{id}/photo`, `PUT /api/staff/{id}/id-proof`
+  (multipart `file`).
 - `GET /api/staff/{id}`, `/photo`, `/id-proof` (committee only), `/card` (ID card data with QR payload).
+
+Planned for ST2:
+
 - Gate: `GET /api/societies/{id}/staff/gate?code=|q=` (lookup with the refusal reason, if any),
   `POST /api/staff/{id}/check-in`, `POST /api/staff/{id}/check-out`,
   `GET /api/societies/{id}/staff/inside` (who is in now).
@@ -116,8 +161,8 @@ entries are their own log; the gate screen shows both side by side in the web.
 
 | Step | What | Done when |
 |---|---|---|
-| ST1 | V38: move `StaffMember` out of `society` into `staff`; kinds, registry, photo and ID proof, link-by-phone, work links, verification, block/unblock with history, entry codes, society staff details, settings, pushes, `ModuleDependencyTest` | Tests: residents only on their own flat; duplicate phone links instead of duplicating; verification required/not per setting; rejected/blocked visible with reason; guards never see ID proof or salary; code unique per society and regenerated |
-| ST2 | V39: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
+| ST1 ✅ | V40: move `StaffMember` out of `society` into `staff`; kinds, registry, photo and ID proof, link-by-phone, work links, verification, block/unblock with history, entry codes, society staff details, settings, pushes, `ModuleDependencyTest` | Tests: residents only on their own flat; duplicate phone links instead of duplicating; verification required/not per setting; rejected/blocked visible with reason; guards never see ID proof or salary; code unique per society and regenerated |
+| ST2 | V41: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
 | ST3 | Web: "My staff" (add with photo/ID, link existing, work details, end, pushes toggle, attendance); committee Staff directory with verification queue, block/unblock, ID card print; society staff (secretary); gate "Staff" tab (code pad, QR scan, inside now, in/out); dashboard card "Staff inside" for guards | Unit tests, build |
 | ST4 | Postman folder, docs | Full Postman run |
 
@@ -133,3 +178,9 @@ Each step ends with the suite passing and its own commit.
 
 My calls (say if you want them changed): one person, many flats, keyed by phone within a society; 6-digit codes; auto check-out at 23:00; ID numbers kept only as the last 4 digits; time windows
 shown to the guard but not enforced; no ratings/reviews or "find a maid" directory in V1.
+
+Calls made while building ST1 (say if you want them changed): a phone number is required for everyone
+(it is what links one person to many flats); help the committee adds is verified at once; a resident
+may fix help they added until it is verified, and fixing a rejected person asks the committee again;
+rejected or blocked people can't be linked to another flat; salary is visible to the secretary and
+above only (committee members see designation and shift); guards see the block reason.
