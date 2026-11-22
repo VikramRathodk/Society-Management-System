@@ -21,7 +21,13 @@ data class LogVisitorCommand(
     val visitorPhone: String? = null,
     val purpose: String? = null,
     val photo: ByteArray? = null,
+    // As typed at the gate; normalised to capitals and digits.
+    val vehicleNumber: String? = null,
 )
+
+// Published inside the exiting transaction, so whatever the exit frees (a visitor parking slot) is freed
+// with it.
+data class VisitorExited(val visitorId: Long, val societyId: Long)
 
 // Visitor lifecycle and its invariants. *Who* may act (guard of the society, resident of the flat, override)
 // is decided by the caller (VisitorController), not here. Write methods return ids, not entities:
@@ -48,7 +54,7 @@ class VisitorService(
                 purpose = command.purpose,
                 photoKey = command.photo?.let(::storePhoto),
                 loggedBy = guard,
-            )
+            ).also { it.vehicleNumber = vehicleNumber(command.vehicleNumber) }
         )
         events.publishEvent(
             VisitorLogged(entry.id!!, flat.id!!, flat.flatNumber, entry.visitorName, entry.purpose)
@@ -93,6 +99,7 @@ class VisitorService(
         if (!visitorEntryRepository.markExited(id, Instant.now())) {
             throw ConflictException("Visitor must have ENTERED to exit; it is ${getById(id).status}")
         }
+        events.publishEvent(VisitorExited(id, getById(id).society.id!!))
     }
 
     @Transactional
@@ -109,6 +116,13 @@ class VisitorService(
 
     fun getPhoto(id: Long): Photo =
         getById(id).photoKey?.let(photoStorage::load) ?: throw NoSuchElementException("Visitor $id has no photo")
+
+    // "mh 12 ab 1234" → "MH12AB1234"; blank → none.
+    private fun vehicleNumber(raw: String?): String? {
+        val clean = raw?.uppercase()?.filter { it in 'A'..'Z' || it in '0'..'9' }?.ifEmpty { null } ?: return null
+        require(clean.length in 4..15) { "The vehicle number must have 4 to 15 letters or digits" }
+        return clean
+    }
 
     private fun storePhoto(data: ByteArray): String {
         require(data.isNotEmpty()) { "Photo is empty" }

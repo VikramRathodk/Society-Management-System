@@ -87,6 +87,10 @@ class VisitorEntry(
     @Column(name = "exited_at")
     var exitedAt: Instant? = null
 
+    // Capitals and digits only, when the visitor came by vehicle.
+    @Column(name = "vehicle_number")
+    var vehicleNumber: String? = null
+
     @PrePersist
     fun onCreate() {
         if (loggedAt == null) loggedAt = Instant.now()

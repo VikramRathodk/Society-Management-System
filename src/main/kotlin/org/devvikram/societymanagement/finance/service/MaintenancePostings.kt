@@ -8,6 +8,7 @@ import org.devvikram.societymanagement.maintenance.model.PaymentMethod
 import org.devvikram.societymanagement.maintenance.service.IssuedLine
 import org.devvikram.societymanagement.maintenance.service.MaintenanceBillWaived
 import org.devvikram.societymanagement.maintenance.service.MaintenanceBillsIssued
+import org.devvikram.societymanagement.maintenance.model.FlatChargeKind
 import org.devvikram.societymanagement.maintenance.service.MaintenanceCreditApplied
 import org.devvikram.societymanagement.maintenance.service.MaintenanceCycleCancelled
 import org.devvikram.societymanagement.maintenance.service.MaintenancePaymentRecorded
@@ -212,10 +213,19 @@ class MaintenancePostings(
         val byHead = mappings.accountsByHeadName(societyId)
         val lateFees = account(societyId, SystemAccounts.LATE_FEE_INCOME)
         val default = account(societyId, SystemAccounts.MAINTENANCE_INCOME)
+        val parking by lazy { account(societyId, SystemAccounts.PARKING_INCOME) }
+        val fines by lazy { account(societyId, SystemAccounts.FINES_INCOME) }
         return { line ->
             when (line.type) {
                 BillLineType.LATE_FEE -> lateFees
                 BillLineType.OPENING_BALANCE -> generalFund
+                // Slot charges and visitor overstay credit parking income; fines their own ledger.
+                BillLineType.PARKING -> parking
+                BillLineType.CHARGE -> when (line.chargeKind) {
+                    FlatChargeKind.PARKING_FINE -> fines
+                    FlatChargeKind.VISITOR_OVERSTAY -> parking
+                    FlatChargeKind.OTHER, null -> default
+                }
                 else -> byHead[line.headName.lowercase()] ?: default
             }
         }

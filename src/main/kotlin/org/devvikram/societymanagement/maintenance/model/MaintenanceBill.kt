@@ -32,8 +32,9 @@ enum class BillStatus {
     }
 }
 
-// FIXED / PER_SQFT come from charge heads; LATE_FEE and OPENING_BALANCE are added by the system.
-enum class BillLineType { FIXED, PER_SQFT, LATE_FEE, OPENING_BALANCE }
+// FIXED / PER_SQFT come from charge heads; LATE_FEE and OPENING_BALANCE are added by the system;
+// PARKING comes from another module through BillLineContributor; CHARGE is a one-off flat charge.
+enum class BillLineType { FIXED, PER_SQFT, LATE_FEE, OPENING_BALANCE, PARKING, CHARGE }
 
 // What one flat owes for one cycle. The lines are a copy of the charges at issue time.
 @Entity
@@ -147,6 +148,14 @@ class MaintenanceBillLine(
 
     @Column(name = "charged_through")
     var chargedThrough: LocalDate? = null,
+
+    // CHARGE only: the one-off charge this line bills, and its kind.
+    @Column(name = "flat_charge_id")
+    var flatChargeId: Long? = null,
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "charge_kind")
+    var chargeKind: FlatChargeKind? = null,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

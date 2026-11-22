@@ -69,6 +69,8 @@ object DefaultChart {
                 "4100", "Maintenance", null,
                 ledger("4110", "Maintenance charges", SystemAccounts.MAINTENANCE_INCOME),
                 ledger("4120", "Interest / late charges", SystemAccounts.LATE_FEE_INCOME),
+                ledger("4130", "Parking charges", SystemAccounts.PARKING_INCOME),
+                ledger("4140", "Fines & penalties", SystemAccounts.FINES_INCOME),
             ),
             group(
                 "4200", "Other income", null,

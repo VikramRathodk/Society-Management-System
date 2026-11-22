@@ -13,8 +13,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 // Paid modules a plan may include; core modules (sign-in, structure, residents, visitors, notices,
-// complaints) are in every plan. ALL also covers modules added later.
-enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, ALL }
+// complaints, staff) are in every plan. ALL also covers modules added later.
+enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ALL }
 
 @Entity
 @Table(name = "plan")

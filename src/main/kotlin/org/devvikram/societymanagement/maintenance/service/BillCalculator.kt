@@ -3,6 +3,7 @@ package org.devvikram.societymanagement.maintenance.service
 import org.devvikram.societymanagement.maintenance.model.BillLineType
 import org.devvikram.societymanagement.maintenance.model.ChargeCalcType
 import org.devvikram.societymanagement.maintenance.model.ChargeHead
+import org.devvikram.societymanagement.maintenance.model.FlatChargeKind
 import org.devvikram.societymanagement.society.model.Flat
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -19,6 +20,9 @@ data class LineDraft(
     // LATE_FEE only: the overdue bill and the day the charge covers up to.
     val sourceBillId: Long? = null,
     val chargedThrough: LocalDate? = null,
+    // CHARGE only: the one-off flat charge and its kind.
+    val flatChargeId: Long? = null,
+    val chargeKind: FlatChargeKind? = null,
 )
 
 data class BillDraft(val flat: Flat, val lines: List<LineDraft>) {

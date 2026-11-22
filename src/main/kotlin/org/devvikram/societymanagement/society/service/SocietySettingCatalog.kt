@@ -12,6 +12,7 @@ enum class SettingGroup(val label: String) {
     POLICIES("Rules & policies"),
     GOVERNANCE("Meetings & governance"),
     STAFF("Staff & domestic help"),
+    PARKING("Parking"),
 }
 
 // What one setting is. Values are stored as text: "true"/"false", a whole number, or the string itself.
@@ -103,6 +104,18 @@ object SocietySettingKeys {
     const val STAFF_ARRIVAL_PUSH_DEFAULT = "staffArrivalPushDefault"
     const val STAFF_AUTO_CHECKOUT_TIME = "staffAutoCheckoutTime"
     const val MAX_STAFF_PER_FLAT = "maxStaffPerFlat"
+    const val MAX_CAR_SLOTS_PER_FLAT = "maxCarSlotsPerFlat"
+    const val MAX_BIKE_SLOTS_PER_FLAT = "maxBikeSlotsPerFlat"
+    const val MAX_VEHICLES_PER_FLAT = "maxVehiclesPerFlat"
+    const val VEHICLE_APPROVAL_REQUIRED = "vehicleApprovalRequired"
+    const val PARKING_CHARGE_CAR_COVERED = "parkingChargeCarCovered"
+    const val PARKING_CHARGE_CAR_OPEN = "parkingChargeCarOpen"
+    const val PARKING_CHARGE_BIKE = "parkingChargeBike"
+    const val PARKING_CHARGE_OTHER = "parkingChargeOther"
+    const val FREE_SLOTS_PER_FLAT = "freeSlotsPerFlat"
+    const val VISITOR_PARKING_HOURS = "visitorParkingHours"
+    const val VISITOR_OVERSTAY_HOURLY_CHARGE = "visitorOverstayHourlyCharge"
+    const val VIOLATION_FINE_AMOUNT = "violationFineAmount"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -351,6 +364,107 @@ object SocietySettingCatalog {
             min = 0,
             max = 100,
         ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_CAR_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most car slots per flat",
+            description = "Car slots a flat holds plus the car slots it is waiting for. The committee can't allot " +
+                "beyond it either. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "1",
+            min = 0,
+            max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_BIKE_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most two-wheeler slots per flat",
+            description = "Bike slots a flat holds plus the bike slots it is waiting for. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "2",
+            min = 0,
+            max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.MAX_VEHICLES_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Most vehicles per flat",
+            description = "Registered vehicles of a flat, approved or waiting for approval. 0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "4",
+            min = 0,
+            max = 50,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VEHICLE_APPROVAL_REQUIRED,
+            group = SettingGroup.PARKING,
+            label = "Vehicles need committee approval",
+            description = "On: a vehicle a resident registers gets its sticker number once a committee member " +
+                "approves it. Off: it gets one straight away.",
+            type = SettingType.BOOLEAN,
+            defaultValue = "true",
+        ),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_CAR_COVERED, "Covered car slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_CAR_OPEN, "Open car slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_BIKE, "Two-wheeler slot (₹ a month)"),
+        parkingCharge(SocietySettingKeys.PARKING_CHARGE_OTHER, "Other vehicle slot (₹ a month)"),
+        SettingDefinition(
+            key = SocietySettingKeys.FREE_SLOTS_PER_FLAT,
+            group = SettingGroup.PARKING,
+            label = "Free slots per flat",
+            description = "This many of each flat's allotted slots, the cheapest first, aren't charged. 0 means " +
+                "every slot is charged.",
+            type = SettingType.INTEGER,
+            defaultValue = "0",
+            min = 0,
+            max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VISITOR_PARKING_HOURS,
+            group = SettingGroup.PARKING,
+            label = "Visitor parking limit (hours)",
+            description = "A visitor parked longer than this: the guards and the flat they came to are told. " +
+                "0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "4",
+            min = 0,
+            max = 72,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VISITOR_OVERSTAY_HOURLY_CHARGE,
+            group = SettingGroup.PARKING,
+            label = "Visitor overstay charge (₹ an hour)",
+            description = "For every started hour past the limit, added to the host flat's next maintenance bill " +
+                "when the slot is freed. 0 means no charge.",
+            type = SettingType.INTEGER,
+            defaultValue = "0",
+            min = 0,
+            max = 10_000,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VIOLATION_FINE_AMOUNT,
+            group = SettingGroup.PARKING,
+            label = "Suggested wrong-parking fine (₹)",
+            description = "Offered when the committee fines a wrong-parking report; they can change it per report. " +
+                "The fine goes on the flat's next maintenance bill.",
+            type = SettingType.INTEGER,
+            defaultValue = "500",
+            min = 0,
+            max = 100_000,
+        ),
+    )
+
+    // A slot's monthly charge on the maintenance bill when the slot has none of its own.
+    private fun parkingCharge(key: String, label: String) = SettingDefinition(
+        key = key,
+        group = SettingGroup.PARKING,
+        label = label,
+        description = "Added to the maintenance bill for each allotted slot of this kind that has no charge of " +
+            "its own, for every month of the billing cycle. 0 means free.",
+        type = SettingType.INTEGER,
+        defaultValue = "0",
+        min = 0,
+        max = 100_000,
     )
 
     private val byKey = all.associateBy { it.key }
