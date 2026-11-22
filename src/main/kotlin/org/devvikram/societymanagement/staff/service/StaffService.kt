@@ -390,6 +390,8 @@ class StaffService(
         return people.map { StaffDetails(it, links[it.id].orEmpty()) }
     }
 
+    fun peopleByIds(ids: Collection<Long>): Map<Long, StaffMember> = staffRepository.findByIds(ids.toSet()).associateBy { it.id!! }
+
     fun blockHistory(staffId: Long): List<StaffBlockEvent> = blockRepository.findByStaff(staffId)
 
     fun photo(staffId: Long): Photo {

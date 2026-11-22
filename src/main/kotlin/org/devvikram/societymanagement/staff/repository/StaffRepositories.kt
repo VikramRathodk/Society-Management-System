@@ -18,6 +18,7 @@ interface StaffMemberRepository {
     fun findByIds(ids: Collection<Long>): List<StaffMember>
     fun findByPhone(societyId: Long, phone: String): StaffMember?
     fun existsByCode(societyId: Long, code: String): Boolean
+    fun findByCode(societyId: Long, code: String): StaffMember?
 }
 
 interface StaffMemberJpaRepository : JpaRepository<StaffMember, Long> {
@@ -26,6 +27,8 @@ interface StaffMemberJpaRepository : JpaRepository<StaffMember, Long> {
     fun findBySocietyIdAndPhone(societyId: Long, phone: String): StaffMember?
 
     fun existsBySocietyIdAndEntryCode(societyId: Long, entryCode: String): Boolean
+
+    fun findBySocietyIdAndEntryCode(societyId: Long, entryCode: String): StaffMember?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM StaffMember s WHERE s.id = :id")
@@ -47,6 +50,8 @@ class StaffMemberRepositoryImpl(private val jpa: StaffMemberJpaRepository) : Sta
     override fun findByPhone(societyId: Long, phone: String): StaffMember? = jpa.findBySocietyIdAndPhone(societyId, phone)
 
     override fun existsByCode(societyId: Long, code: String): Boolean = jpa.existsBySocietyIdAndEntryCode(societyId, code)
+
+    override fun findByCode(societyId: Long, code: String): StaffMember? = jpa.findBySocietyIdAndEntryCode(societyId, code)
 }
 
 interface StaffFlatLinkRepository {

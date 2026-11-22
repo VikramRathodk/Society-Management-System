@@ -16,6 +16,9 @@ data class StaffReviewed(val staffId: Long, val name: String, val addedBy: Long,
 
 data class StaffBlocked(val staffId: Long, val name: String, val flatIds: Set<Long>, val reason: String)
 
+// flatIds: the active links that want arrival pushes. time: local HH:mm.
+data class StaffMoved(val staffId: Long, val name: String, val flatIds: Set<Long>, val arrived: Boolean, val time: String)
+
 // After commit, best-effort: a failed push is logged, never surfaced to whoever acted.
 @Component
 class StaffNotificationListener(
@@ -64,6 +67,18 @@ class StaffNotificationListener(
             title = "Staff blocked",
             body = "The committee blocked ${event.name}: ${event.reason}",
             data = mapOf("type" to "STAFF_BLOCKED", "staffId" to event.staffId.toString()),
+        )
+    }
+
+    // To the residents of the flats that want to know when their help comes and goes.
+    @TransactionalEventListener
+    fun onMoved(event: StaffMoved) = safely(if (event.arrived) "arrived" else "left", event.staffId) {
+        val residents = event.flatIds.flatMap { userRoleRepository.findByFlatId(it) }.map { it.user.id!! }.toSet()
+        send(
+            residents,
+            title = if (event.arrived) "${event.name} arrived" else "${event.name} left",
+            body = if (event.arrived) "Checked in at the gate at ${event.time}" else "Checked out at the gate at ${event.time}",
+            data = mapOf("type" to if (event.arrived) "STAFF_ARRIVED" else "STAFF_LEFT", "staffId" to event.staffId.toString()),
         )
     }
 

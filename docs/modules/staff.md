@@ -6,7 +6,8 @@ housekeeping, gardener, plumber, electrician, manager). One registry, verified b
 personal entry code for each person so the guard checks them in and out in seconds and the flats they
 work for get a push. Planned 2026-11-19 (the plan was merged to master with society permissions);
 built on backend branch `feature/staff` off master, steps ST1–ST4 below, then [parking](parking.md).
-Status: **ST1 done 2026-11-22** (registry, V40); ST2–ST4 to do.
+Status: **ST1 done 2026-11-22** (registry, V40); **ST2 done 2026-11-22** (gate, V41); ST3 (web) and
+ST4 (Postman) to do.
 
 ## Before
 
@@ -71,7 +72,7 @@ phone. Phone numbers are visible to the flats the person works for and to the co
 - `staffAutoCheckoutTime` ("23:00", report zone; empty = never) — when open entries are closed.
 - `maxStaffPerFlat` (10; 0 = no limit) — active work links per flat.
 
-## Data (V40 built; V41 planned)
+## Data (V40–V41)
 
 V38–V39 went to society permissions, so staff starts at V40.
 
@@ -86,8 +87,9 @@ V38–V39 went to society permissions, so staff starts at V40.
   notify, started on, ended on/by, added by/at — one active link per staff and flat (partial unique
   index).
 - `staff_block_event` (V40): staff, blocked/unblocked, reason, by, at (history).
-- `staff_entry` (V41, ST2): staff, society, in at, in by (guard), out at, out by, auto check-out (bool)
-  — at most one open entry per person (partial unique index); attendance is computed from it.
+- `staff_entry` (V41, ST2): staff, society, in at, in by (guard), out at, out by (null for an
+  automatic one), auto check-out (bool) — at most one open entry per person (partial unique index);
+  attendance is computed from it.
 - Permissions (V40, all of them, ST2's gate ones too): RESIDENT gets the V2-reserved
   `STAFF.MEMBER.VIEW/CREATE/UPDATE` (COMMITTEE inherits them society-wide); COMMITTEE
   `STAFF.DIRECTORY.VIEW`, `STAFF.MEMBER.VERIFY`, `STAFF.MEMBER.BLOCK`, `STAFF.ATTENDANCE.EXPORT`;
@@ -121,6 +123,29 @@ V38–V39 went to society permissions, so staff starts at V40.
 - **ID card** (`GET /api/staff/{id}/card`): committee, secretary and the person's flats; the QR payload
   is `STAFF:<societyId>:<entry code>`. Codes never start with 0.
 
+## What ST2 does (as built)
+
+- **Gate lookup** (`STAFF.ENTRY.VIEW`, guard and secretary and above; the committee doesn't work the
+  gate): by the 6 digits or the card's QR text (a card of another society finds nobody), or by name
+  (2+ characters) or 4+ digits of the phone, at most 20 people. Each result has the gate view of the
+  person, `allowed`, the `refusal` reason and whether they are inside.
+- **Refusals**, in this order: blocked ("do not allow" with the reason), rejected (with the reason),
+  pending ("the committee has to check their ID first"), society staff after their leaving day,
+  domestic help with no active link. Check-in answers 409 with the same text; so does a second
+  check-in ("already inside since 08:05"). Check-out always works for someone inside, even blocked.
+- **Pushes** `STAFF_ARRIVED` / `STAFF_LEFT` go to the residents of the flats whose active link has
+  notify on, with the local time.
+- **Auto check-out** (`StaffAutoCheckoutJob`, every `app.staff.auto-checkout-interval`, default 10
+  minutes): an open entry is closed at the first `staffAutoCheckoutTime` after its check-in (that day's,
+  or the next day's for someone who came later), with `autoCheckout` set and no `outBy`. An empty time
+  never closes them. No push for automatic check-outs.
+- **Log and attendance**: the committee sees every entry and everyone (optionally narrowed by flat or
+  person); a resident gives their `flatId` and sees only visits made while the person worked for that
+  flat. Attendance per month: days with a check-in, minutes (an open visit counts up to now), visits and
+  the days. For a flat it lists everyone who worked for it that month, zeros included; for the society,
+  everyone verified plus anyone with a visit. CSV (committee): `staff_id, name, kind, type,
+  days_present, hours, visits, days`.
+
 ## Pushes
 
 `STAFF_VERIFICATION_PENDING` (COMMITTEE and above), `STAFF_VERIFIED` / `STAFF_REJECTED` (the adding
@@ -144,13 +169,14 @@ Built in ST1:
   (multipart `file`).
 - `GET /api/staff/{id}`, `/photo`, `/id-proof` (committee only), `/card` (ID card data with QR payload).
 
-Planned for ST2:
+Built in ST2:
 
 - Gate: `GET /api/societies/{id}/staff/gate?code=|q=` (lookup with the refusal reason, if any),
   `POST /api/staff/{id}/check-in`, `POST /api/staff/{id}/check-out`,
-  `GET /api/societies/{id}/staff/inside` (who is in now).
-- `GET /api/societies/{id}/staff/entries?from=&to=&staffId=&flatId=`,
-  `GET /api/societies/{id}/staff/attendance?month=2026-11&flatId=`, `…/attendance/export` (CSV).
+  `GET /api/societies/{id}/staff/inside` (who is in now, longest first).
+- `GET /api/societies/{id}/staff/entries?from=&to=&staffId=&flatId=` (local days, inclusive, at most
+  366 days and 10,000 rows), `GET /api/societies/{id}/staff/attendance?month=2026-11&flatId=`,
+  `…/attendance/export?month=&flatId=` (CSV, committee).
 
 ## Module dependencies
 
@@ -162,7 +188,7 @@ entries are their own log; the gate screen shows both side by side in the web.
 | Step | What | Done when |
 |---|---|---|
 | ST1 ✅ | V40: move `StaffMember` out of `society` into `staff`; kinds, registry, photo and ID proof, link-by-phone, work links, verification, block/unblock with history, entry codes, society staff details, settings, pushes, `ModuleDependencyTest` | Tests: residents only on their own flat; duplicate phone links instead of duplicating; verification required/not per setting; rejected/blocked visible with reason; guards never see ID proof or salary; code unique per society and regenerated |
-| ST2 | V41: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
+| ST2 ✅ | V41: gate lookup by code/QR/name, check-in/out, refusals (pending, rejected, blocked, no active link), one open entry per person, arrival/leave pushes per link, auto check-out job, inside-now, entries, monthly attendance, CSV | Tests: refusals with reasons; double check-in 409; pushes only to linked flats with notify on; auto check-out closes yesterday's entries; attendance days/hours; residents see only their staff |
 | ST3 | Web: "My staff" (add with photo/ID, link existing, work details, end, pushes toggle, attendance); committee Staff directory with verification queue, block/unblock, ID card print; society staff (secretary); gate "Staff" tab (code pad, QR scan, inside now, in/out); dashboard card "Staff inside" for guards | Unit tests, build |
 | ST4 | Postman folder, docs | Full Postman run |
 
