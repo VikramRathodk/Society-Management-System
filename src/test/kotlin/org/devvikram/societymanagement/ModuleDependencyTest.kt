@@ -29,8 +29,8 @@ class ModuleDependencyTest {
         "governance" to setOf("common", "authorization", "society", "user", "notification", "notice", "policy"),
         "subscription" to setOf("common", "authorization", "society", "user", "notification"),
         "staff" to setOf("common", "authorization", "society", "user", "notification"),
-        // maintenance: flat charges and the bill line hook. PK4 adds visitor (visitor slots).
-        "parking" to setOf("common", "authorization", "society", "user", "notification", "maintenance"),
+        // maintenance: flat charges and the bill line hook; visitor: visitor slots and the exit event.
+        "parking" to setOf("common", "authorization", "society", "user", "notification", "maintenance", "visitor"),
     )
 
     private val root = "org.devvikram.societymanagement"

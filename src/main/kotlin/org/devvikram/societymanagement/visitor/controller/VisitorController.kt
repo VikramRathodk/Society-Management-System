@@ -67,6 +67,7 @@ class VisitorController(
                 visitorPhone = request.visitorPhone,
                 purpose = request.purpose,
                 photo = photo?.takeUnless { it.isEmpty }?.bytes,
+                vehicleNumber = request.vehicleNumber,
             ),
             guardId = access.userId,
         )

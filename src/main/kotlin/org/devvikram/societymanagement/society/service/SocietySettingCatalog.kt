@@ -113,6 +113,9 @@ object SocietySettingKeys {
     const val PARKING_CHARGE_BIKE = "parkingChargeBike"
     const val PARKING_CHARGE_OTHER = "parkingChargeOther"
     const val FREE_SLOTS_PER_FLAT = "freeSlotsPerFlat"
+    const val VISITOR_PARKING_HOURS = "visitorParkingHours"
+    const val VISITOR_OVERSTAY_HOURLY_CHARGE = "visitorOverstayHourlyCharge"
+    const val VIOLATION_FINE_AMOUNT = "violationFineAmount"
 }
 
 // Every society setting. To add one: add a definition here (and a key constant if code reads it).
@@ -415,6 +418,39 @@ object SocietySettingCatalog {
             defaultValue = "0",
             min = 0,
             max = 20,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VISITOR_PARKING_HOURS,
+            group = SettingGroup.PARKING,
+            label = "Visitor parking limit (hours)",
+            description = "A visitor parked longer than this: the guards and the flat they came to are told. " +
+                "0 means no limit.",
+            type = SettingType.INTEGER,
+            defaultValue = "4",
+            min = 0,
+            max = 72,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VISITOR_OVERSTAY_HOURLY_CHARGE,
+            group = SettingGroup.PARKING,
+            label = "Visitor overstay charge (₹ an hour)",
+            description = "For every started hour past the limit, added to the host flat's next maintenance bill " +
+                "when the slot is freed. 0 means no charge.",
+            type = SettingType.INTEGER,
+            defaultValue = "0",
+            min = 0,
+            max = 10_000,
+        ),
+        SettingDefinition(
+            key = SocietySettingKeys.VIOLATION_FINE_AMOUNT,
+            group = SettingGroup.PARKING,
+            label = "Suggested wrong-parking fine (₹)",
+            description = "Offered when the committee fines a wrong-parking report; they can change it per report. " +
+                "The fine goes on the flat's next maintenance bill.",
+            type = SettingType.INTEGER,
+            defaultValue = "500",
+            min = 0,
+            max = 100_000,
         ),
     )
 

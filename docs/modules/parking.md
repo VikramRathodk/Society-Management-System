@@ -7,7 +7,8 @@ can fine. Planned 2026-11-19, built after [staff](staff.md) on backend branch `f
 master; build steps PK1–PK6 below. A **paid module** (Standard and Premium).
 Status: **PK1 done 2026-11-22** (slots, allotment, waitlist, V42); **PK2 done 2026-11-22** (vehicles,
 stickers, gate search, V43); **PK3 done 2026-11-22** (slot charges on the bill, one-off flat charges,
-finance ledgers, V44); PK4–PK6 to do.
+finance ledgers, V44); **PK4 done 2026-11-22** (visitor parking, overstay, violations, V45); PK5 (web)
+and PK6 (Postman) to do.
 
 ## Before
 
@@ -171,6 +172,34 @@ Suspended subscription: `PARKING.VIOLATION.CREATE` and `PARKING.VISITOR.UPDATE` 
   penalties** (`FINES_INCOME`, 4140); both are new system ledgers in the default chart and were added to
   existing charts by V44.
 
+## What PK4 does (as built, V45)
+
+- **Permissions:** `PARKING.VISITOR.UPDATE` (GUARD), `PARKING.VIOLATION.CREATE` (RESIDENT and GUARD;
+  COMMITTEE inherits it), `PARKING.VIOLATION.DECIDE` (COMMITTEE). The two gate writes are in
+  `app.billing.suspended-allowed`, so they work while a subscription is suspended (with
+  `PARKING.GATE.VIEW`, a read); allotment, approval and decisions stop with 402.
+- **Visitor vehicle:** the visitor log takes an optional `vehicleNumber` (normalised), shown in visitor
+  responses. Marking a visitor exited publishes `VisitorExited` (visitor module); parking frees the
+  visitor's slot in the same transaction.
+- **Visitor slots:** `GET /api/societies/{id}/parking/visitor-slots` (active VISITOR slots, who is in them,
+  overstaying or not); `POST /api/visitors/{visitorId}/parking {slotId, vehicleNumber?}` while the visitor
+  is pending, approved or inside; one visitor per slot and one slot per visitor (partial unique indexes);
+  `GET /api/visitors/{visitorId}/parking`; `POST /api/parking/visitor/{id}/free`.
+- **Overstay:** `VisitorOverstayJob` (`app.parking.overstay-interval`, 10 minutes) flags each parking past
+  `visitorParkingHours` (4; 0 = no limit) once and pushes `VISITOR_PARKING_OVERSTAY` to the visitor-slot
+  holders and the host flat. When the slot is freed, with `visitorOverstayHourlyCharge` set, every started
+  hour past the limit becomes a `VISITOR_OVERSTAY` flat charge on the host flat's next bill.
+- **Violations:** `POST /api/societies/{id}/parking/violations` (multipart: number, kind, slot or place,
+  note, `photo`); the number is matched to a live registered vehicle and its flat. The committee lists
+  them (`?status=`) with the reporter and the flat's offences over 12 months (warnings + fines); the flat
+  sees its own (`GET /api/flats/{flatId}/parking/violations`) and replies once while open; the reporter
+  sees their report; nobody but the committee sees who reported. `POST …/{id}/decide {outcome: DISMISS |
+  WARN | FINE, amount?, note?}`: warn and fine need a matched flat; a fine (default
+  `violationFineAmount`, 500) becomes a `PARKING_FINE` flat charge, credited to Fines & penalties.
+  Pushes `PARKING_VIOLATION_REPORTED` (committee, and the matched flat without the reporter) and
+  `PARKING_VIOLATION_DECIDED` (the flat, for a warning or a fine).
+- `…/parking/export?what=violations` (CSV with the reporter, for the committee).
+
 ## Pushes
 
 `PARKING_REQUEST_RECEIVED` (committee), `PARKING_ALLOTTED` / `PARKING_RELEASED` /
@@ -212,7 +241,7 @@ uses `parking`. `subscription` only gains the `PARKING` module code.
 | PK1 ✅ | V42: move `ParkingSlot` into `parking`; slots and bulk create, deactivate, allot/release with history, requests and waitlist, surrender, limits, settings, pushes; `PARKING` plan module (Standard + Premium) | Tests: one current allotment per slot; waitlist order per type; limits per flat; residents only on their own flat; 402 on Basic; old `flat_id` values migrated to allotments |
 | PK2 ✅ | V43: vehicle registry, approval, stickers, link to the flat's slot, gate search by partial number, CSV | Tests: number normalised and unique among active vehicles; sticker numbers per society; approval off per setting; guards see flat/slot/sticker only |
 | PK3 ✅ | V44: maintenance flat charges and the bill line hook; slot charges at issue (per-slot / setting, free slots, cycle months), one-off charges billed once; finance accounts and postings | Tests: lines on issue only for current allotments; free slots skip the cheapest; a charge is billed once and frees on a cancelled bill; postings to Parking income / Fines |
-| PK4 | V45: visitor vehicle number and visitor slots, freed on exit (event), overstay job with pushes and optional hourly charge; violations: report with photo, flat match, reply, dismiss/warn/fine → flat charge, offence count | Tests: a slot holds one visitor; exit frees it; overstay pushed once, charge per started hour; fine lands on the next bill; reply only by the matched flat; gate actions allowed while suspended |
+| PK4 ✅ | V45: visitor vehicle number and visitor slots, freed on exit (event), overstay job with pushes and optional hourly charge; violations: report with photo, flat match, reply, dismiss/warn/fine → flat charge, offence count | Tests: a slot holds one visitor; exit frees it; overstay pushed once, charge per started hour; fine lands on the next bill; reply only by the matched flat; gate actions allowed while suspended |
 | PK5 | Web: Parking (slot map/grid by area with free/allotted, bulk add, allot from the waitlist, history), "My parking" (slots, request, vehicles, charges, reports), vehicle approvals, gate "Vehicle search" and visitor slot picker in the visitor log, violations (report with photo, decide) | Unit tests, build |
 | PK6 | Postman folder, docs | Full Postman run |
 

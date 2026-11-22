@@ -14,6 +14,7 @@ data class LogVisitorRequest(
     @field:NotBlank @field:Size(max = 255) val visitorName: String?,
     @field:Size(max = 15) val visitorPhone: String? = null,
     @field:Size(max = 100) val purpose: String? = null,
+    @field:Size(max = 20) val vehicleNumber: String? = null,
 )
 
 data class VisitorResponse(
@@ -37,6 +38,7 @@ data class VisitorResponse(
     val respondedAt: Instant?,
     val enteredAt: Instant?,
     val exitedAt: Instant?,
+    val vehicleNumber: String?,
 ) {
     companion object {
         fun from(entry: VisitorEntry) = VisitorResponse(
@@ -58,6 +60,7 @@ data class VisitorResponse(
             respondedAt = entry.respondedAt,
             enteredAt = entry.enteredAt,
             exitedAt = entry.exitedAt,
+            vehicleNumber = entry.vehicleNumber,
         )
     }
 }

@@ -38,7 +38,11 @@ class SubscriptionGate(
     private val planRepository: PlanRepository,
     private val invoiceRepository: InvoiceRepository,
     private val subscriptionService: SubscriptionService,
-    @Value("\${app.billing.suspended-allowed:POLICY.ACKNOWLEDGEMENT.CREATE,GOVERNANCE.VOTE.CREATE}") allowed: String,
+    // Parking: the gate keeps working while suspended (visitor slots, wrong-parking reports).
+    @Value(
+        "\${app.billing.suspended-allowed:POLICY.ACKNOWLEDGEMENT.CREATE,GOVERNANCE.VOTE.CREATE," +
+            "PARKING.VISITOR.UPDATE,PARKING.VIOLATION.CREATE}"
+    ) allowed: String,
 ) : SocietyGate {
     private val allowedWhileSuspended = allowed.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 

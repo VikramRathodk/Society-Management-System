@@ -25,6 +25,7 @@ import org.devvikram.societymanagement.parking.service.SlotFilter
 import org.devvikram.societymanagement.parking.service.SlotState
 import org.devvikram.societymanagement.parking.service.SlotView
 import org.devvikram.societymanagement.parking.service.VehicleService
+import org.devvikram.societymanagement.parking.service.ViolationService
 import org.devvikram.societymanagement.parking.dto.VehicleResponse
 import org.devvikram.societymanagement.parking.dto.VehicleView
 import org.springframework.http.HttpStatus
@@ -49,6 +50,7 @@ import org.springframework.web.bind.annotation.RestController
 class ParkingController(
     private val parkingService: ParkingService,
     private val vehicleService: VehicleService,
+    private val violationService: ViolationService,
     private val accessService: AccessService,
 ) {
     // ---- Slots ----
@@ -231,7 +233,8 @@ class ParkingController(
         when (what) {
             "allotments" -> Unit
             "vehicles" -> return exportVehicles(societyId)
-            else -> throw IllegalArgumentException("what must be allotments or vehicles")
+            "violations" -> return exportViolations(societyId)
+            else -> throw IllegalArgumentException("what must be allotments, vehicles or violations")
         }
         val slots = parkingService.slots(societyId, SlotFilter())
         val rows = slots.flatMap { v -> parkingService.history(v.slot.id!!).map { v.slot to it } }
@@ -256,6 +259,23 @@ class ParkingController(
             },
         )
         return Csv.download("parking-vehicles-$societyId.csv", csv)
+    }
+
+    private fun exportViolations(societyId: Long): ResponseEntity<ByteArray> {
+        val list = violationService.list(societyId, null)
+        val labels = parkingService.flatLabels(list.mapNotNull { it.flatId })
+        val slots = vehicleService.slotNumbers(list.mapNotNull { it.slotId })
+        val names = parkingService.names(list.map { it.reportedBy })
+        val csv = Csv.write(
+            listOf("reported_at", "vehicle", "kind", "flat", "slot", "place", "reported_by", "status", "fine", "reply", "decision_note"),
+            list.map {
+                listOf(
+                    it.reportedAt, it.vehicleNumber, it.kind, it.flatId?.let(labels::get), it.slotId?.let(slots::get), it.place,
+                    names[it.reportedBy], it.status, it.fineAmount, it.reply, it.decisionNote,
+                )
+            },
+        )
+        return Csv.download("parking-violations-$societyId.csv", csv)
     }
 
     // ---- Helpers ----
