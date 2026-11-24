@@ -111,6 +111,8 @@ class ComplaintService(
 
     fun search(search: ComplaintSearch): List<Complaint> = complaintRepository.search(search)
 
+    fun count(search: ComplaintSearch): Long = complaintRepository.count(search)
+
     private fun requireEditable(complaint: Complaint, action: String) {
         if (complaint.status !in EDITABLE) {
             throw ConflictException("Complaint is ${complaint.status} and can no longer be $action")

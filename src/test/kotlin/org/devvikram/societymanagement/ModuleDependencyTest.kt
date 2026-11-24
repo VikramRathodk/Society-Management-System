@@ -34,6 +34,12 @@ class ModuleDependencyTest {
         // Online payments (Razorpay through common.razorpay): maintenance records them, finance books them,
         // subscription has the plan's commission. Nothing depends on payment.
         "payment" to setOf("common", "authorization", "society", "user", "notification", "maintenance", "finance", "subscription"),
+        // Dashboard and stats: reads counts and series from the modules that own the data, each with
+        // its own scoping. Nothing depends on reporting.
+        "reporting" to setOf(
+            "common", "authorization", "society", "user", "visitor", "complaint", "maintenance",
+            "finance", "policy", "staff", "parking",
+        ),
     )
 
     private val root = "org.devvikram.societymanagement"

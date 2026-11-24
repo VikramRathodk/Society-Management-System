@@ -15,6 +15,7 @@ import org.devvikram.societymanagement.visitor.model.VisitorStatus
 import org.devvikram.societymanagement.visitor.repository.VisitorSearch
 import org.devvikram.societymanagement.visitor.service.LogVisitorCommand
 import org.devvikram.societymanagement.visitor.service.VisitorService
+import org.devvikram.societymanagement.visitor.service.visitorSearchFor
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.CacheControl
@@ -84,25 +85,7 @@ class VisitorController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
     ): List<VisitorResponse> {
-        val access = accessService.current()
-        access.requireIn(Permissions.VISITOR_ENTRY_VIEW, societyId)
-        val societyWide = access.canSocietyWide(Permissions.VISITOR_ENTRY_VIEW, societyId)
-        val flatIds = if (societyWide) {
-            flatId?.let { setOf(it) }
-        } else {
-            val own = access.flatsWith(Permissions.VISITOR_ENTRY_VIEW)
-            if (flatId != null && flatId !in own) throw AccessDeniedException("You can only see visitors of your own flat")
-            flatId?.let { setOf(it) } ?: own
-        }
-        val guardView = societyWide && !access.canSocietyWide(Permissions.VISITOR_HISTORY_VIEW, societyId)
-        val search = VisitorSearch(
-            societyId = societyId,
-            flatIds = flatIds,
-            status = status,
-            loggedByOrActive = if (guardView) access.userId else null,
-            page = page.coerceAtLeast(0),
-            size = size.coerceIn(1, 100),
-        )
+        val search = visitorSearchFor(accessService.current(), societyId, status, flatId, page = page, size = size)
         return visitorService.search(search).map(VisitorResponse::from)
     }
 
