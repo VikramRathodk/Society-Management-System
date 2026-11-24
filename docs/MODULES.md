@@ -14,6 +14,9 @@ Each built module has its own doc in [docs/modules/](modules/) (rules, endpoints
 [society](modules/society.md) · [visitor](modules/visitor.md) · [notice](modules/notice.md) ·
 [complaint](modules/complaint.md) · [maintenance](modules/maintenance.md) · [finance](modules/finance.md) · [policy](modules/policy.md) · [staff](modules/staff.md) · [notification](modules/notification.md).
 
+Features and sub-features of every built module, with web screens, tests and gaps:
+[FEATURES.md](FEATURES.md).
+
 **Status:** ✅ built · 🟡 partly built / folded into another module · ⏳ planned (blocked or deferred) · — not started
 
 | # | Module | Package | Status | Notes |
