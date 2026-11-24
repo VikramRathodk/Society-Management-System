@@ -67,6 +67,8 @@ private class InMemoryVisitorEntryRepository : VisitorEntryRepository {
             (search.loggedTo == null || it.loggedAt!!.isBefore(search.loggedTo))
     }
 
+    override fun count(search: VisitorSearch): Long = search(search).size.toLong()
+
     override fun respond(id: Long, decision: VisitorStatus, responder: User, asOverride: Boolean, at: Instant): Boolean =
         transition(id, VisitorStatus.PENDING, decision) {
             it.respondedBy = responder

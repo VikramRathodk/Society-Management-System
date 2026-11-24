@@ -114,6 +114,8 @@ class VisitorService(
 
     fun search(search: VisitorSearch): List<VisitorEntry> = visitorEntryRepository.search(search)
 
+    fun count(search: VisitorSearch): Long = visitorEntryRepository.count(search)
+
     fun getPhoto(id: Long): Photo =
         getById(id).photoKey?.let(photoStorage::load) ?: throw NoSuchElementException("Visitor $id has no photo")
 

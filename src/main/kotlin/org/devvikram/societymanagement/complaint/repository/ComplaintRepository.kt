@@ -26,6 +26,8 @@ interface ComplaintRepository {
     fun save(complaint: Complaint): Complaint
     fun findById(id: Long): Complaint?
     fun search(search: ComplaintSearch): List<Complaint>
+    // How many complaints match the search's filters (page and size ignored).
+    fun count(search: ComplaintSearch): Long
     fun changeStatus(id: Long, from: Set<ComplaintStatus>, to: ComplaintStatus, by: User, at: Instant): Boolean
     // Removes the complaint and its timeline.
     fun delete(complaint: Complaint)

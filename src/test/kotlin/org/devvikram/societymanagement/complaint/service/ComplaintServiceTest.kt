@@ -64,6 +64,8 @@ private class InMemoryComplaintRepository : ComplaintRepository {
             (search.category == null || it.category == search.category)
     }
 
+    override fun count(search: ComplaintSearch): Long = search(search).size.toLong()
+
     override fun changeStatus(id: Long, from: Set<ComplaintStatus>, to: ComplaintStatus, by: User, at: Instant): Boolean {
         val complaint = store[id]?.takeIf { it.status in from } ?: return false
         complaint.status = to

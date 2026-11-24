@@ -259,8 +259,8 @@ Not yet: the OP3 tests, full suite and newman run; never tested in a browser.
 | Feature | Sub-features | Status | Web |
 |---|---|---|---|
 | Exports | CSV in visitors, complaints, maintenance, finance, staff, parking, policies, payments, permissions | ✅ | per module |
-| Dashboard | Web dashboard per persona built from other modules' APIs; no dashboard endpoint (`DASHBOARD.OVERVIEW.VIEW`); counts capped at 100 rows | 🟡 | `/dashboard` |
-| Stats and graphs | Time series and breakdowns for charts (money and operations); no chart library in the web | ❌ in the backlog | — |
+| Dashboard | Exact counts per role in one call (`GET /api/societies/{id}/dashboard`), same scoping as the lists; committee trend charts | ✅ written 2026-11-25, not tested | `/dashboard` |
+| Stats and graphs | Maintenance billed vs collected, by method, dues ageing; income vs expenditure, expenses by account; complaints, visitors, staff, parking occupancy (`/api/societies/{id}/stats/…`) | ✅ written 2026-11-25, not tested | `/stats` |
 | Audit | Module-local only: finance audit log, permission history, complaint timeline, visitor override; no global audit log | 🟡 (global log ⏸ phase 3) | `/finance/audit` |
 | Platform admin | Super-admin endpoints live in their own modules (societies, roles, registrations, billing, payments) | 🟡 | several |
 
@@ -312,7 +312,7 @@ finance, maintenance, notices, onboarding, passwords, permissions, reconciliatio
 - Languages: English only; decide whether Hindi/Marathi are needed.
 - Charts: see "Dashboard and stats" below.
 
-**Dashboard and stats (graphs)**
+**Dashboard and stats (graphs)** — built on `feature/dashboard-stats` (see [dashboard](modules/dashboard.md)); not tested yet.
 
 The backend does the counting and grouping in the database; the web only draws. Endpoints check
 permissions per role, so a Flutter app can reuse them.

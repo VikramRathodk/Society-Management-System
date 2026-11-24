@@ -27,6 +27,8 @@ interface VisitorEntryRepository {
     fun save(entry: VisitorEntry): VisitorEntry
     fun findById(id: Long): VisitorEntry?
     fun search(search: VisitorSearch): List<VisitorEntry>
+    // How many entries match the search's filters (page and size ignored).
+    fun count(search: VisitorSearch): Long
     fun respond(id: Long, decision: VisitorStatus, responder: User, asOverride: Boolean, at: Instant): Boolean
     fun markEntered(id: Long, at: Instant): Boolean
     fun markExited(id: Long, at: Instant): Boolean

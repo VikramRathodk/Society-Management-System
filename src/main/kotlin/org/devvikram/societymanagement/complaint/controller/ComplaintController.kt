@@ -18,6 +18,7 @@ import org.devvikram.societymanagement.complaint.repository.ComplaintSearch
 import org.devvikram.societymanagement.complaint.service.ComplaintService
 import org.devvikram.societymanagement.complaint.service.RaiseComplaintCommand
 import org.devvikram.societymanagement.complaint.service.UpdateComplaintCommand
+import org.devvikram.societymanagement.complaint.service.complaintSearchFor
 import org.devvikram.societymanagement.society.service.FlatService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.format.annotation.DateTimeFormat
@@ -78,23 +79,7 @@ class ComplaintController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
     ): List<ComplaintResponse> {
-        val access = accessService.current()
-        access.requireIn(Permissions.COMPLAINT_TICKET_VIEW, societyId)
-        val flatIds = if (access.canSocietyWide(Permissions.COMPLAINT_TICKET_VIEW, societyId)) {
-            flatId?.let { setOf(it) }
-        } else {
-            val own = access.flatsWith(Permissions.COMPLAINT_TICKET_VIEW)
-            if (flatId != null && flatId !in own) throw AccessDeniedException("You can only see complaints of your own flat")
-            flatId?.let { setOf(it) } ?: own
-        }
-        val search = ComplaintSearch(
-            societyId = societyId,
-            flatIds = flatIds,
-            status = status,
-            category = category,
-            page = page.coerceAtLeast(0),
-            size = size.coerceIn(1, 100),
-        )
+        val search = complaintSearchFor(accessService.current(), societyId, status, category, flatId, page, size)
         return complaintService.search(search).map(ComplaintResponse::from)
     }
 
