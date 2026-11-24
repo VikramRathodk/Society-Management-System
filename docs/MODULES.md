@@ -15,7 +15,7 @@ Each built module has its own doc in [docs/modules/](modules/) (rules, endpoints
 [complaint](modules/complaint.md) · [maintenance](modules/maintenance.md) · [finance](modules/finance.md) · [finance-reconciliation](modules/finance-reconciliation.md) · [policy](modules/policy.md) · [staff](modules/staff.md) · [notification](modules/notification.md) · [invitation](modules/invitation.md) · [onboarding](modules/onboarding.md) · [governance](modules/governance.md) · [subscription](modules/subscription.md) · [parking](modules/parking.md) · [payments](modules/payments.md) · [society-permissions](modules/society-permissions.md).
 
 Features and sub-features of every built module, with web screens, tests and gaps:
-[FEATURES.md](FEATURES.md).
+[FEATURES.md](FEATURES.md). What to improve next, in priority order: [BACKLOG.md](BACKLOG.md).
 
 ## Categories
 

@@ -14,7 +14,7 @@ codes, society settings, push types and scheduled jobs, plus the "known limits /
 
 **Tests** in the summary are counts of `@Test` methods (backend), `*.spec.ts` files (web) and requests in
 the Postman collection. The full backend suite, web tests and newman have **not** been run together since
-online payments merged — see [Improvement backlog](#improvement-backlog).
+online payments merged — see the [improvement backlog](BACKLOG.md).
 
 ## Summary
 
@@ -278,57 +278,7 @@ Not yet: the OP3 tests, full suite and newman run; never tested in a browser.
 
 ## Improvement backlog
 
-From the tables above, for the "improve what we have" phase. Not in priority order.
-
-**Quality**
-- Run the full backend suite, web tests and build, and the whole Postman collection on master; fix failures.
-  Not done since online payments merged (full suite not run since parking PK2).
-- Browser-test staff, parking and online payments.
-- Web specs are thin or missing for notices, payments, subscription, profile, auth (0), and maintenance,
-  finance, parking, staff, policies, governance (1–2 each).
-- Auth has 3 backend tests and notifications 4.
-
-**Gaps in built modules**
-- Auth: forgot password (OTP decision); sign out everywhere / invalidate tokens on password change.
-- User/notifications: more than one push device per user.
-- Society: allow clearing a flat's area.
-- Maintenance: financial-year prefix for receipt numbers (setting).
-- Online payments: partial refunds.
-- Onboarding/reconciliation: Excel import; Excel/PDF bank statements.
-- Invitations/onboarding: SMS/WhatsApp delivery (needs a provider).
-
-**UI (web)**
-
-In place: Angular Material with the modernised theme, light/dark mode (follows the OS, can be pinned),
-loading and empty states on most screens, `aria-*` labels, 12 Playwright e2e specs (auth, complaints,
-finance, maintenance, notices, onboarding, passwords, permissions, reconciliation, visitors, layout, screens).
-- Phone layouts: only 18 style files have responsive rules for 63 feature screens; staff, parking, online
-  payments, subscription, users, invitations and notices have none. Check every screen at phone width,
-  gate screens first (guards use phones).
-- E2E tests missing for staff, parking, online payments, policies, governance, subscription, invitations,
-  structure.
-- Browser walkthrough of staff, parking and online payments (never done).
-- Accessibility check: keyboard use, contrast, screen-reader labels.
-- Languages: English only; decide whether Hindi/Marathi are needed.
-- Charts: see "Dashboard and stats" below.
-
-**Dashboard and stats (graphs)** — built on `feature/dashboard-stats` (see [dashboard](modules/dashboard.md)); not tested yet.
-
-The backend does the counting and grouping in the database; the web only draws. Endpoints check
-permissions per role, so a Flutter app can reuse them.
-- Dashboard endpoint `GET /api/societies/{id}/dashboard` (`DASHBOARD.OVERVIEW.VIEW`): headline counts for
-  the user's role in one call. Today the web makes about 10 calls and counts lists of at most 100 rows,
-  so counts above 100 are wrong.
-- Stats endpoints (time series and breakdowns for charts):
-  - Money: maintenance billed vs collected per month, dues and defaulters over time, collections by mode
-    (cash/cheque/online), expenses by category, income vs expenditure per month.
-  - Operations: complaints opened vs resolved per month (and by category/status), visitors per day,
-    staff attendance, parking occupancy.
-- Web: add a chart library (Chart.js via `ng2-charts`, or ECharts) and a stats section on the
-  dashboard; none exists today.
-
-**On hold**
-- Finance V1.1 and "later" items (listed in section 15).
+Moved to [BACKLOG.md](BACKLOG.md), in priority order.
 
 ## Phase 3 (on hold)
 
