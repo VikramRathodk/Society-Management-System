@@ -1,22 +1,21 @@
 package org.devvikram.societymanagement.subscription.service
 
 import org.devvikram.societymanagement.common.exception.ConflictException
+import org.devvikram.societymanagement.common.razorpay.RazorpayClient
+import org.devvikram.societymanagement.common.razorpay.RazorpaySettings
+import org.devvikram.societymanagement.common.razorpay.RazorpayWebhookHandler
 import org.devvikram.societymanagement.subscription.model.PaymentMode
 import org.devvikram.societymanagement.subscription.model.PlatformPayment
 import org.devvikram.societymanagement.subscription.model.RazorpayOrder
 import org.devvikram.societymanagement.subscription.model.RazorpayOrderStatus
-import org.devvikram.societymanagement.subscription.model.RazorpayWebhookEvent
 import org.devvikram.societymanagement.subscription.repository.InvoiceRepository
 import org.devvikram.societymanagement.subscription.repository.PaymentRepository
 import org.devvikram.societymanagement.subscription.repository.RazorpayOrderRepository
-import org.devvikram.societymanagement.subscription.repository.RazorpayWebhookEventRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
-import java.security.MessageDigest
 import java.time.Instant
 
 // What the web needs to open Razorpay Checkout for an invoice.
@@ -38,18 +37,18 @@ data class CaptureResult(val payment: PlatformPayment?, val alreadyRecorded: Boo
 // Paying platform invoices online. A payment is recorded only once verified — by the Checkout signature
 // when the browser comes back, or by the signed payment.captured webhook (the source of truth, so a
 // closed tab still gets recorded) — and only once (keyed by Razorpay's payment id, with the order locked).
+// Razorpay events for orders of platform invoices come here through the shared webhook
+// (common.razorpay.RazorpayWebhookService); other orders are left to other handlers.
 @Service
 class OnlinePaymentService(
     private val settings: RazorpaySettings,
     private val client: RazorpayClient,
     private val orderRepository: RazorpayOrderRepository,
-    private val webhookRepository: RazorpayWebhookEventRepository,
     private val invoiceRepository: InvoiceRepository,
     private val paymentRepository: PaymentRepository,
     private val invoiceService: InvoiceService,
     private val subscriptionService: SubscriptionService,
-    private val jsonMapper: JsonMapper,
-) {
+) : RazorpayWebhookHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     // An order for what the invoice still asks for; an open order for the same amount is reused.
@@ -79,34 +78,15 @@ class OnlinePaymentService(
         return capture(order, paymentId, order.amount)
     }
 
-    // A webhook delivery: refused unless signed with the webhook secret; each event handled once.
-    // Answers what was done (kept with the event).
-    @Transactional
-    fun webhook(body: String, signature: String?, eventIdHeader: String?): String {
-        require(settings.webhookSignatureValid(body, signature)) { "Invalid webhook signature" }
-        val eventId = eventIdHeader?.trim()?.ifEmpty { null } ?: sha256(body)
-        if (webhookRepository.existsByEventId(eventId)) return "duplicate"
-        val root = jsonMapper.readTree(body)
-        val type = root.path("event").asString("")
-        val event = webhookRepository.save(RazorpayWebhookEvent(eventId, type.ifEmpty { "unknown" }, body))
-        val outcome = try {
-            handle(type, root.path("payload").path("payment").path("entity"))
-        } catch (e: RuntimeException) {
-            log.warn("Razorpay webhook {} ({}) failed", eventId, type, e)
-            "error: ${e.message}"
-        }
-        event.outcome = outcome.take(500)
-        event.processedAt = Instant.now()
-        webhookRepository.save(event)
-        return outcome
-    }
-
-    private fun handle(type: String, payment: JsonNode): String {
+    // payment.captured / payment.failed for an order of a platform invoice; null for anything else.
+    override fun handle(type: String, event: JsonNode): String? {
+        if (type != "payment.captured" && type != "payment.failed") return null
+        val payment = event.path("payload").path("payment").path("entity")
         val paymentId = payment.path("id").asString("")
         val orderId = payment.path("order_id").asString("")
+        val order = orderRepository.lockByOrderId(orderId) ?: return null
         return when (type) {
             "payment.captured" -> {
-                val order = orderRepository.lockByOrderId(orderId) ?: return "unknown order $orderId"
                 val result = capture(order, paymentId, payment.path("amount").asLong(0))
                 when {
                     result.problem != null -> result.problem
@@ -114,8 +94,7 @@ class OnlinePaymentService(
                     else -> "recorded ${result.payment!!.receiptNumber}"
                 }
             }
-            "payment.failed" -> {
-                val order = orderRepository.lockByOrderId(orderId) ?: return "unknown order $orderId"
+            else -> {
                 if (order.status == RazorpayOrderStatus.CREATED) {
                     order.status = RazorpayOrderStatus.FAILED
                     order.paymentId = paymentId
@@ -125,7 +104,6 @@ class OnlinePaymentService(
                 }
                 "order failed"
             }
-            else -> "ignored"
         }
     }
 
@@ -164,7 +142,4 @@ class OnlinePaymentService(
     private fun paise(rupees: BigDecimal): Long = rupees.movePointRight(2).longValueExact()
 
     private fun rupees(paise: Long): BigDecimal = BigDecimal.valueOf(paise, 2)
-
-    private fun sha256(body: String): String =
-        MessageDigest.getInstance("SHA-256").digest(body.toByteArray()).joinToString("") { "%02x".format(it) }
 }

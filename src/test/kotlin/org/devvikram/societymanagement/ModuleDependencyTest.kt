@@ -31,6 +31,9 @@ class ModuleDependencyTest {
         "staff" to setOf("common", "authorization", "society", "user", "notification"),
         // maintenance: flat charges and the bill line hook; visitor: visitor slots and the exit event.
         "parking" to setOf("common", "authorization", "society", "user", "notification", "maintenance", "visitor"),
+        // Online payments (Razorpay through common.razorpay): maintenance records them, finance books them,
+        // subscription has the plan's commission. Nothing depends on payment.
+        "payment" to setOf("common", "authorization", "society", "user", "notification", "maintenance", "finance", "subscription"),
     )
 
     private val root = "org.devvikram.societymanagement"

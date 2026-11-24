@@ -1,10 +1,18 @@
 # Subscription & billing (module 30)
 
-How the platform charges societies for using it: plans and prices, each society's subscription and
-trial, the platform's invoices to the society with GST, payments against them, reminders, and what
+How the platform charges societies for using it: plans and prices, each society's subscription, the platform's invoices to the society with GST, payments against them, reminders, and what
 happens when a society doesn't pay. This is the **platform billing the society** — not maintenance
 (the society billing its residents, module 14) and not online payment collection (module 16).
 Planned 2026-11-15 on backend branch `feature/subscription`; build steps S1–S6 below.
+
+## No free trial (changed 2026-11-22, V46)
+
+The 30-day free trial is gone: the **Free plan** is how a society tries the platform.
+- **Going live.** A society that goes live (with billing on) starts **ACTIVE on Free** (`app.billing.default-plan`, now FREE). If it has more flats than Free allows, it starts on the plan recommended for its size instead, and that plan's first period is invoiced at once.
+- **Leaving Free.** A plan change off a free plan applies **at once**, and the first paid period is invoiced the same day. Any other change still waits for the next period.
+- **Existing trials.** Societies that were in a trial became ACTIVE with the same period and the same first-invoice date, so they keep the free days they were promised.
+- **Removed.** The TRIAL status, `trial_ends_on`, plan `trial_days`, the plan form's trial field and `trialEndsOn` in the API are gone.
+- **Renamed.** "Start trials" is now "Start subscriptions". Decisions 2, 3 and 6 below are superseded on this point.
 
 ## Today
 

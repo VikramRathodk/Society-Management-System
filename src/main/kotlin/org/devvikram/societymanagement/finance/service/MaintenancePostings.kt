@@ -238,6 +238,8 @@ class MaintenancePostings(
             PaymentMethod.CHEQUE -> books.chequeDepositAccountId
             PaymentMethod.UPI -> books.upiDepositAccountId
             PaymentMethod.BANK_TRANSFER -> books.transferDepositAccountId
+            // Always the gateway clearing ledger: the money reaches the bank later, in a settlement.
+            PaymentMethod.ONLINE -> return account(books.societyId, SystemAccounts.ONLINE_COLLECTIONS)
         }
         return byMethod ?: books.cashDepositAccountId ?: account(books.societyId, SystemAccounts.CASH)
     }

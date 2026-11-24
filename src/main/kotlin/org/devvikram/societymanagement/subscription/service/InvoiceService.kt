@@ -76,8 +76,8 @@ class InvoiceService(
     // ---- Issuing ----
 
     // Issues the invoice for the subscription's next period once it is due (on or after its first day).
-    // A pending plan or cycle change applies now; a discount counts down by one period; a trial becomes
-    // ACTIVE. Answers null when nothing is due yet.
+    // A pending plan or cycle change applies now; a discount counts down by one period. Answers null when
+    // nothing is due yet.
     @Transactional
     // `today` is passed in (not defaulted): a default value would be computed on the transactional proxy.
     fun issueDue(societyId: Long, userId: Long?, today: LocalDate): PlatformInvoice? {
@@ -154,12 +154,8 @@ class InvoiceService(
         return invoice
     }
 
-    // The subscription moves into the period just invoiced (or that cost nothing); a trial ends.
+    // The subscription moves into the period just invoiced (or that cost nothing).
     private fun startPeriod(subscription: Subscription, start: LocalDate, end: LocalDate, userId: Long?) {
-        if (subscription.status == SubscriptionStatus.TRIAL) {
-            subscription.status = SubscriptionStatus.ACTIVE
-            record(subscription, SubscriptionEventKind.STATUS_CHANGED, SubscriptionStatus.TRIAL.name, SubscriptionStatus.ACTIVE.name, "Trial ended", userId)
-        }
         subscription.currentPeriodStart = start
         subscription.currentPeriodEnd = end
         subscription.nextInvoiceOn = end.plusDays(1)

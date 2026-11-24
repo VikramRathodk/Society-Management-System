@@ -34,6 +34,10 @@ object SystemAccounts {
 
     // Ledgers
     const val CASH = "CASH"
+    // Online payments taken by the gateway, until they reach the bank (cleared by reconciliation).
+    const val ONLINE_COLLECTIONS = "ONLINE_COLLECTIONS"
+    // Gateway fees and the platform's commission on online payments.
+    const val BANK_CHARGES = "BANK_CHARGES"
     const val MEMBER_DUES = "MEMBER_DUES"
     const val MEMBER_ADVANCE = "MEMBER_ADVANCE"
     const val MAINTENANCE_INCOME = "MAINTENANCE_INCOME"

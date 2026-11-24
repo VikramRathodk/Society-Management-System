@@ -453,7 +453,7 @@ class FinanceVoucherIntegrationTest {
 
         getAs(committee, "/api/societies/$societyId/finance/cash-bank?from=2026-05-01&to=2026-05-31")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.accounts", hasSize<Any>(2)))
+            .andExpect(jsonPath("$.accounts", hasSize<Any>(3))) // cash, the bank, and Online collections (gateway)
             .andExpect(jsonPath("$.accounts[?(@.accountId == $cash)].opening").value(10000.0))
             .andExpect(jsonPath("$.accounts[?(@.accountId == $cash)].paid").value(4000.0))
             .andExpect(jsonPath("$.accounts[?(@.accountId == $cash)].closing").value(6000.0))

@@ -301,7 +301,7 @@ class ParkingGateIntegrationTest {
         val slot = visitorSlot("V-1")
         registeredCar()
         val reportId = report(guard, "MH12AB1234").id()
-        subscriptionService.startTrial(societyId, planRepository.findByCode("STANDARD")!!.id!!, BillingCycle.MONTHLY, null)
+        subscriptionService.startSubscription(societyId, planRepository.findByCode("STANDARD")!!.id!!, BillingCycle.MONTHLY, null)
         val subscription = subscriptionRepository.findBySociety(societyId)!!
         subscription.status = SubscriptionStatus.SUSPENDED
         subscriptionRepository.save(subscription)

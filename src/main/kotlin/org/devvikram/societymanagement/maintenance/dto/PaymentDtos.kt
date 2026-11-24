@@ -33,7 +33,10 @@ data class RecordPaymentRequest(
     // The finance cash/bank ledger the money went into; the books' default for the method when left out.
     val depositAccountId: Long? = null,
 ) {
-    fun toCommand() = RecordPaymentCommand(flatId!!, amount!!, paidOn!!, method!!, reference, note, billId, depositAccountId)
+    fun toCommand(): RecordPaymentCommand {
+        require(method != PaymentMethod.ONLINE) { "Online payments are recorded by the payment gateway, not by hand" }
+        return RecordPaymentCommand(flatId!!, amount!!, paidOn!!, method!!, reference, note, billId, depositAccountId)
+    }
 }
 
 // fromCredit: paid later from the payment's unused credit, on appliedOn.

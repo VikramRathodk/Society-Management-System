@@ -41,7 +41,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 // Plans and subscriptions with platform billing switched on. Real local Postgres, rolled back after each test.
-@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.platform-gstin=27ABCDE1234F1Z5", "app.billing.state=Maharashtra"])
+@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.default-plan=STANDARD", "app.billing.platform-gstin=27ABCDE1234F1Z5", "app.billing.state=Maharashtra"])
 @AutoConfigureMockMvc
 @Transactional
 class SubscriptionIntegrationTest {
@@ -83,7 +83,7 @@ class SubscriptionIntegrationTest {
             it.active = false
             planRepository.save(it)
         }
-        societyId = societyService.createSociety("Billing Test Society").id!! // created live: trial starts
+        societyId = societyService.createSociety("Billing Test Society").id!! // created live: its subscription starts
         val wing = wingService.addWing(societyId, "A").id!!
         val flat = flatService.addFlat(wing, "101").id!!
         flatService.addFlat(wing, "102")
@@ -123,15 +123,15 @@ class SubscriptionIntegrationTest {
     // ---- Starting ----
 
     @Test
-    fun `a society that is created live starts a 30-day trial on the default plan`() {
+    fun `a society that is created live starts on the default plan, active, first period due today`() {
         val s = subscriptionRepository.findBySociety(societyId)!!
-        assertEquals(SubscriptionStatus.TRIAL, s.status)
+        assertEquals(SubscriptionStatus.ACTIVE, s.status)
         assertEquals(standard().id, s.planId)
-        assertEquals(subscriptionService.today().plusDays(29), s.trialEndsOn)
-        assertEquals(subscriptionService.today().plusDays(30), s.nextInvoiceOn)
+        assertEquals(subscriptionService.today(), s.nextInvoiceOn)
         call(secretary, HttpMethod.GET, "/api/societies/$societyId/subscription")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.status").value("TRIAL"))
+            .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.trialEndsOn").doesNotExist())
             .andExpect(jsonPath("$.plan.code").value("STANDARD"))
             .andExpect(jsonPath("$.flats").value(3))
             .andExpect(jsonPath("$.chargePerPeriod").value(699.0)) // the plan's price covers 50 flats
@@ -140,7 +140,7 @@ class SubscriptionIntegrationTest {
     }
 
     @Test
-    fun `a society in setup starts its trial when it goes live`() {
+    fun `a society in setup starts its subscription when it goes live`() {
         val setup = societyService.createSociety("Setup Society", status = SocietyStatus.SETUP).id!!
         assertNull(subscriptionRepository.findBySociety(setup))
         societyService.updateProfile(
@@ -153,14 +153,14 @@ class SubscriptionIntegrationTest {
     }
 
     @Test
-    fun `start-all gives every live society without one its trial`() {
+    fun `start-all gives every live society without one its subscription`() {
         val first = subscriptionRepository.findBySociety(societyId)!!
         subscriptionRepository.save(first) // already has one
         call(secretary, HttpMethod.POST, "/api/platform/subscriptions/start-all").andExpect(status().isForbidden)
         call(superAdmin, HttpMethod.POST, "/api/platform/subscriptions/start-all")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.started").isNumber)
-        assertNull(subscriptionService.all().firstOrNull { it.subscription.societyId == societyId && it.subscription.status != SubscriptionStatus.TRIAL })
+        assertNull(subscriptionService.all().firstOrNull { it.subscription.societyId == societyId && it.subscription.status != SubscriptionStatus.ACTIVE })
     }
 
     // ---- Charges ----
@@ -254,16 +254,19 @@ class SubscriptionIntegrationTest {
     // ---- Changes ----
 
     @Test
-    fun `during a trial a plan change applies at once, afterwards from the next period`() {
+    fun `off a free plan a change applies at once and is invoiced today, otherwise from the next period`() {
+        val s = subscriptionRepository.findBySociety(societyId)!!
+        s.planId = free().id!!
+        s.nextInvoiceOn = subscriptionService.today().plusDays(20)
+        subscriptionRepository.save(s)
         call(superAdmin, HttpMethod.PATCH, "/api/societies/$societyId/subscription/plan", """{"planId":${basic().id},"cycle":"YEARLY"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.plan.code").value("BASIC"))
             .andExpect(jsonPath("$.cycle").value("YEARLY"))
             .andExpect(jsonPath("$.pendingPlan").doesNotExist())
+            .andExpect(jsonPath("$.currentPeriodStart").value(subscriptionService.today().toString()))
+        assertEquals(1, invoiceRepository.findBySociety(societyId).size)
 
-        val s = subscriptionRepository.findBySociety(societyId)!!
-        s.status = SubscriptionStatus.ACTIVE
-        subscriptionRepository.save(s)
         call(superAdmin, HttpMethod.PATCH, "/api/societies/$societyId/subscription/plan", """{"planId":${standard().id}}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.plan.code").value("BASIC"))

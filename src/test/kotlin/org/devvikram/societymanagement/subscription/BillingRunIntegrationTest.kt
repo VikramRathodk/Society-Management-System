@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 
 // The daily billing run (dates passed in, so no clock tricks), suspension of paid committee work, and plan
 // modules enforced with 402. Billing switched on; grace 15 days; reminders 3 days before and 1 and 7 after.
-@SpringBootTest(properties = ["app.billing.enabled=true"])
+@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.default-plan=STANDARD"])
 @AutoConfigureMockMvc
 @Transactional
 @RecordApplicationEvents
@@ -94,7 +94,7 @@ class BillingRunIntegrationTest {
         secretary = user("SECRETARY", societyId)
         guard = user("GUARD", societyId)
         resident = user("RESIDENT", societyId, flatId)
-        // The trial is over: the first invoice is due today.
+        // The first invoice is due today.
         val s = subscriptionRepository.findBySociety(societyId)!!
         s.nextInvoiceOn = today
         subscriptionRepository.save(s)

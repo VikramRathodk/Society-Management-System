@@ -41,7 +41,7 @@ class SubscriptionGate(
     // Parking: the gate keeps working while suspended (visitor slots, wrong-parking reports).
     @Value(
         "\${app.billing.suspended-allowed:POLICY.ACKNOWLEDGEMENT.CREATE,GOVERNANCE.VOTE.CREATE," +
-            "PARKING.VISITOR.UPDATE,PARKING.VIOLATION.CREATE}"
+            "PARKING.VISITOR.UPDATE,PARKING.VIOLATION.CREATE,PAYMENT.ONLINE.CREATE}"
     ) allowed: String,
 ) : SocietyGate {
     private val allowedWhileSuspended = allowed.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -95,6 +95,7 @@ class SubscriptionGate(
             "POLICY" -> PlanModule.POLICIES
             "GOVERNANCE" -> PlanModule.GOVERNANCE
             "PARKING" -> PlanModule.PARKING
+            "PAYMENT" -> PlanModule.ONLINE_PAYMENTS
             else -> null
         }
 
@@ -107,6 +108,7 @@ class SubscriptionGate(
             PlanModule.POLICIES -> "Policies"
             PlanModule.GOVERNANCE -> "Meetings and governance"
             PlanModule.PARKING -> "Parking"
+            PlanModule.ONLINE_PAYMENTS -> "Online payments"
             PlanModule.ALL -> "Everything"
         }
     }

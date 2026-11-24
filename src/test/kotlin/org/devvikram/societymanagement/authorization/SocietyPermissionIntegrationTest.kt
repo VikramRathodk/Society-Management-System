@@ -276,7 +276,7 @@ class SocietyPermissionIntegrationTest {
         changeMember(secretary, guard, grant = listOf(Permissions.FINANCE_ACCOUNT_VIEW)).andExpect(status().isOk)
         call(guard, HttpMethod.GET, accounts).andExpect(status().isOk)
         val basic = planRepository.findByCode("BASIC")!!
-        subscriptionService.startTrial(societyId, basic.id, BillingCycle.MONTHLY, null)
+        subscriptionService.startSubscription(societyId, basic.id, BillingCycle.MONTHLY, null)
         call(guard, HttpMethod.GET, accounts).andExpect(status().isPaymentRequired)
     }
 

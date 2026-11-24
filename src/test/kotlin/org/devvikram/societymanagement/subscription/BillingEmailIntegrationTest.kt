@@ -57,7 +57,7 @@ class RecordingMailer : Mailer {
 
 // Billing emails rendered, sent and logged. The listeners run after commit in the app; tests roll back, so
 // they are called directly here. The log is written in its own transaction, so rows are removed afterwards.
-@SpringBootTest(properties = ["app.billing.enabled=true"])
+@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.default-plan=STANDARD"])
 @Transactional
 @Import(RecordingMailerConfig::class)
 class BillingEmailIntegrationTest {

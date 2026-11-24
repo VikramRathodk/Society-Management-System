@@ -14,7 +14,7 @@ import java.time.LocalDate
 
 // Paid modules a plan may include; core modules (sign-in, structure, residents, visitors, notices,
 // complaints, staff) are in every plan. ALL also covers modules added later.
-enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ALL }
+enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ONLINE_PAYMENTS, ALL }
 
 @Entity
 @Table(name = "plan")
@@ -48,9 +48,6 @@ class Plan(
     @Column(name = "max_flats")
     var maxFlats: Int?,
 
-    @Column(name = "trial_days", nullable = false)
-    var trialDays: Int,
-
     // Comma-separated PlanModule names.
     @Column(nullable = false)
     var modules: String,
@@ -76,6 +73,10 @@ class Plan(
     @Column(name = "recommended_from_flats", nullable = false)
     var recommendedFromFlats: Int = 1
 
+    // The platform's cut of each online maintenance payment, in percent (module 16).
+    @Column(name = "online_payment_commission_percent", nullable = false, precision = 5, scale = 2)
+    var onlinePaymentCommissionPercent: BigDecimal = BigDecimal.ZERO.setScale(2)
+
     @Column(name = "updated_at")
     var updatedAt: Instant? = null
 
@@ -96,9 +97,9 @@ class Plan(
 
 enum class BillingCycle { MONTHLY, YEARLY }
 
-// TRIAL → ACTIVE → PAST_DUE (an invoice overdue) → SUSPENDED (unpaid after the grace period) → ACTIVE when
+// ACTIVE → PAST_DUE (an invoice overdue) → SUSPENDED (unpaid after the grace period) → ACTIVE when
 // paid; CANCELLED when the society leaves.
-enum class SubscriptionStatus { TRIAL, ACTIVE, PAST_DUE, SUSPENDED, CANCELLED }
+enum class SubscriptionStatus { ACTIVE, PAST_DUE, SUSPENDED, CANCELLED }
 
 @Entity
 @Table(name = "subscription")
@@ -135,9 +136,6 @@ class Subscription(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null
-
-    @Column(name = "trial_ends_on")
-    var trialEndsOn: LocalDate? = null
 
     @Column(name = "pending_plan_id")
     var pendingPlanId: Long? = null

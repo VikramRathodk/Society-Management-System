@@ -3,7 +3,6 @@ package org.devvikram.societymanagement.subscription.repository
 import jakarta.persistence.LockModeType
 import org.devvikram.societymanagement.subscription.model.RazorpayOrder
 import org.devvikram.societymanagement.subscription.model.RazorpayOrderStatus
-import org.devvikram.societymanagement.subscription.model.RazorpayWebhookEvent
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -32,17 +31,3 @@ class RazorpayOrderRepositoryImpl(private val jpa: RazorpayOrderJpaRepository) :
         jpa.findFirstByInvoiceIdAndAmountAndStatusOrderByIdDesc(invoiceId, amount, RazorpayOrderStatus.CREATED)
 }
 
-interface RazorpayWebhookEventRepository {
-    fun save(event: RazorpayWebhookEvent): RazorpayWebhookEvent
-    fun existsByEventId(eventId: String): Boolean
-}
-
-interface RazorpayWebhookEventJpaRepository : JpaRepository<RazorpayWebhookEvent, Long> {
-    fun existsByEventId(eventId: String): Boolean
-}
-
-@Repository
-class RazorpayWebhookEventRepositoryImpl(private val jpa: RazorpayWebhookEventJpaRepository) : RazorpayWebhookEventRepository {
-    override fun save(event: RazorpayWebhookEvent): RazorpayWebhookEvent = jpa.saveAndFlush(event)
-    override fun existsByEventId(eventId: String): Boolean = jpa.existsByEventId(eventId)
-}

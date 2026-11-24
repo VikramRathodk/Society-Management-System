@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
 
 // Invoices with GST, payments and credit notes. The platform's GSTIN is in Maharashtra for these tests.
-@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.platform-gstin=27ABCDE1234F1Z5", "app.billing.state=Maharashtra"])
+@SpringBootTest(properties = ["app.billing.enabled=true", "app.billing.default-plan=STANDARD", "app.billing.platform-gstin=27ABCDE1234F1Z5", "app.billing.state=Maharashtra"])
 @AutoConfigureMockMvc
 @Transactional
 class InvoiceIntegrationTest {
@@ -74,7 +74,7 @@ class InvoiceIntegrationTest {
         resident = user("RESIDENT", societyId, flat)
     }
 
-    // A live society with three flats in the given state, its trial over (first invoice due today).
+    // A live society with three flats in the given state, its first invoice due today.
     private fun society(state: String): Long {
         val id = societyService.createSociety("Invoice Test Society $state").id!!
         societyService.updateProfile(id, SocietyProfileCommand(address = "1 Road", city = "City", state = state, pincode = "411001"))
@@ -113,7 +113,7 @@ class InvoiceIntegrationTest {
     }
 
     @Test
-    fun `the first invoice ends the trial, with CGST and SGST in the platform's state`() {
+    fun `the first invoice has CGST and SGST in the platform's state`() {
         val today = subscriptionService.today()
         call(superAdmin, HttpMethod.POST, "/api/societies/$societyId/subscription/invoices/issue-due")
             .andExpect(status().isCreated)

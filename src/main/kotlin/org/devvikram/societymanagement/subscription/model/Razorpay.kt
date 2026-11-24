@@ -40,21 +40,3 @@ class RazorpayOrder(
     var updatedAt: Instant? = null
 }
 
-// A webhook delivery with a valid signature, kept once per event id.
-@Entity
-@Table(name = "razorpay_webhook_event")
-class RazorpayWebhookEvent(
-    @Column(name = "event_id", nullable = false) var eventId: String,
-    @Column(nullable = false) var type: String,
-    @Column(nullable = false) var payload: String,
-    @Column(name = "received_at", nullable = false) var receivedAt: Instant = Instant.now(),
-) {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    var id: Long? = null
-
-    var outcome: String? = null
-
-    @Column(name = "processed_at")
-    var processedAt: Instant? = null
-}

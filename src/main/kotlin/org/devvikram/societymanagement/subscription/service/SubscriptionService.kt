@@ -38,12 +38,12 @@ data class PlanInput(
     val extraFlatMonthly: BigDecimal? = null,
     val extraFlatYearly: BigDecimal? = null,
     val maxFlats: Int? = null,
-    val trialDays: Int = 30,
     val modules: Set<PlanModule> = emptySet(),
     val active: Boolean = true,
     val sortOrder: Int = 0,
     val featured: Boolean = false,
     val recommendedFromFlats: Int = 1,
+    val onlinePaymentCommissionPercent: BigDecimal = BigDecimal.ZERO,
 )
 
 // What a plan costs a society with this many flats, per month and per year (before GST).
@@ -70,7 +70,7 @@ data class SubscriptionView(
     val events: List<SubscriptionEvent>,
 )
 
-// Plans, each society's subscription and trial, and changes to it. Invoices and the billing run come
+// Plans, each society's subscription, and changes to it. Invoices and the billing run come
 // later; this keeps the dates they will use (current period, next invoice).
 @Service
 class SubscriptionService(
@@ -84,7 +84,7 @@ class SubscriptionService(
     @Value("\${app.report.zone}") private val zone: ZoneId,
     // Off: no subscription starts by itself (platform billing not switched on yet).
     @Value("\${app.billing.enabled:false}") private val billingEnabled: Boolean,
-    @Value("\${app.billing.default-plan:STANDARD}") private val defaultPlanCode: String,
+    @Value("\${app.billing.default-plan:FREE}") private val defaultPlanCode: String,
 ) {
     fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
 
@@ -111,13 +111,13 @@ class SubscriptionService(
                 extraFlatMonthly = input.extraFlatMonthly?.let(::money),
                 extraFlatYearly = input.extraFlatYearly?.let(::money),
                 maxFlats = input.maxFlats,
-                trialDays = input.trialDays,
                 modules = input.modules.joinToString(",") { it.name },
             ).apply {
                 active = input.active
                 sortOrder = input.sortOrder
                 featured = input.featured
                 recommendedFromFlats = input.recommendedFromFlats
+                onlinePaymentCommissionPercent = input.onlinePaymentCommissionPercent.setScale(2, java.math.RoundingMode.HALF_UP)
             }
         )
     }
@@ -148,11 +148,11 @@ class SubscriptionService(
         plan.extraFlatMonthly = input.extraFlatMonthly?.let(::money)
         plan.extraFlatYearly = input.extraFlatYearly?.let(::money)
         plan.maxFlats = input.maxFlats
-        plan.trialDays = input.trialDays
         plan.modules = input.modules.joinToString(",") { it.name }
         plan.active = input.active
         plan.sortOrder = input.sortOrder
         plan.featured = input.featured
+        plan.onlinePaymentCommissionPercent = input.onlinePaymentCommissionPercent.setScale(2, java.math.RoundingMode.HALF_UP)
         plan.recommendedFromFlats = input.recommendedFromFlats
         plan.updatedAt = Instant.now()
         return planRepository.save(plan)
@@ -214,62 +214,73 @@ class SubscriptionService(
 
     // ---- Starting ----
 
-    // A society that goes live starts its trial on the default plan, once billing is switched on.
+    // A society that goes live gets its subscription once billing is switched on: the Free plan when it
+    // fits, otherwise the plan recommended for its flats. Never blocks going live.
     @EventListener
     fun onWentLive(event: SocietyWentLive) {
         if (!billingEnabled) return
         if (subscriptionRepository.findBySociety(event.societyId) != null) return
-        val plan = planRepository.findByCode(defaultPlanCode) ?: return
+        val plan = startingPlan(event.societyId) ?: return
         start(event.societyId, plan, BillingCycle.MONTHLY, null)
     }
 
-    // Starts the trial for a live society (also how existing societies get theirs when billing begins).
+    // Starts a live society's subscription (also how existing societies get theirs when billing begins):
+    // the given plan, or the starting plan for its size.
     @Transactional
-    fun startTrial(societyId: Long, planId: Long?, cycle: BillingCycle, userId: Long?): Subscription {
+    fun startSubscription(societyId: Long, planId: Long?, cycle: BillingCycle, userId: Long?): Subscription {
         val society = societyService.getById(societyId)
-        if (society.status != SocietyStatus.LIVE) throw ConflictException("${society.name} isn't live yet; its trial starts when it goes live")
+        if (society.status != SocietyStatus.LIVE) throw ConflictException("${society.name} isn't live yet; its subscription starts when it goes live")
         if (subscriptionRepository.findBySociety(societyId) != null) throw ConflictException("${society.name} already has a subscription")
-        val plan = planId?.let(::plan) ?: planRepository.findByCode(defaultPlanCode)
-            ?: throw IllegalStateException("The default plan $defaultPlanCode doesn't exist")
+        val plan = planId?.let(::plan) ?: startingPlan(societyId)
+            ?: throw IllegalStateException("No active plan fits ${society.name}'s flats")
         return start(societyId, plan, cycle, userId)
     }
 
-    // Every live society without a subscription starts its trial on the default plan; answers how many.
+    // Every live society without a subscription starts on its starting plan; answers how many.
     @Transactional
     fun startAll(userId: Long): Int {
-        val plan = planRepository.findByCode(defaultPlanCode) ?: throw IllegalStateException("The default plan $defaultPlanCode doesn't exist")
         val started = societyService.getAll()
             .filter { it.status == SocietyStatus.LIVE && subscriptionRepository.findBySociety(it.id!!) == null }
-        started.forEach { start(it.id!!, plan, BillingCycle.MONTHLY, userId) }
+            .mapNotNull { society -> startingPlan(society.id!!)?.let { society to it } }
+        started.forEach { (society, plan) -> start(society.id!!, plan, BillingCycle.MONTHLY, userId) }
         return started.size
+    }
+
+    // The default plan (Free) when the society's flats fit it, otherwise the plan recommended for them.
+    private fun startingPlan(societyId: Long): Plan? {
+        val default = planRepository.findByCode(defaultPlanCode)?.takeIf { it.active }
+        val flats = flatCount(societyId)
+        val max = default?.maxFlats
+        if (default != null && (max == null || flats <= max)) return default
+        return recommendFor(societyId).recommended
     }
 
     private fun start(societyId: Long, plan: Plan, cycle: BillingCycle, userId: Long?): Subscription {
         require(plan.active) { "The plan ${plan.name} isn't offered any more" }
         checkFlats(societyId, plan)
         val today = today()
-        val trial = plan.trialDays > 0
-        val periodEnd = if (trial) today.plusDays(plan.trialDays.toLong() - 1) else periodEnd(today, cycle)
+        val periodEnd = periodEnd(today, cycle)
         val subscription = subscriptionRepository.save(
             Subscription(
                 societyId = societyId,
                 planId = plan.id!!,
                 cycle = cycle,
-                status = if (trial) SubscriptionStatus.TRIAL else SubscriptionStatus.ACTIVE,
+                status = SubscriptionStatus.ACTIVE,
                 currentPeriodStart = today,
                 currentPeriodEnd = periodEnd,
-                // A trial is followed by the first invoice; without one, the first period is invoiced today.
-                nextInvoiceOn = if (trial) periodEnd.plusDays(1) else today,
+                // The first period is invoiced today (a free plan issues no invoice).
+                nextInvoiceOn = today,
                 createdBy = userId,
-            ).apply { trialEndsOn = if (trial) periodEnd else null }
+            )
         )
-        record(subscription, SubscriptionEventKind.STARTED, null, "${plan.code} ${cycle.name}${if (trial) " trial until $periodEnd" else ""}", null, userId)
+        record(subscription, SubscriptionEventKind.STARTED, null, "${plan.code} ${cycle.name}", null, userId)
         return subscription
     }
 
     // ---- Changes ----
 
-    // During a trial at once; otherwise from the next period (the next invoice uses it).
+    // Off a free plan (a period that costs nothing) at once, with the first paid period due today;
+    // otherwise from the next period (the next invoice uses it).
     @Transactional
     fun changePlan(societyId: Long, planId: Long?, cycle: BillingCycle?, userId: Long): Subscription {
         val subscription = lock(societyId)
@@ -281,11 +292,13 @@ class SubscriptionService(
             checkFlats(societyId, it)
         }
         val fromText = "${plan(subscription.planId).code} ${subscription.cycle}"
-        if (subscription.status == SubscriptionStatus.TRIAL) {
+        val onFreePlan = charge(plan(subscription.planId), subscription.cycle, flatCount(societyId)).signum() == 0
+        if (onFreePlan && subscription.status == SubscriptionStatus.ACTIVE) {
             newPlan?.let { subscription.planId = it.id!! }
             cycle?.let { subscription.cycle = it }
             subscription.pendingPlanId = null
             subscription.pendingCycle = null
+            subscription.nextInvoiceOn = today()
             subscription.updatedAt = Instant.now()
             subscriptionRepository.save(subscription)
             record(subscription, SubscriptionEventKind.PLAN_CHANGED, fromText, "${plan(subscription.planId).code} ${subscription.cycle}", null, userId)
@@ -414,10 +427,12 @@ class SubscriptionService(
         listOfNotNull(input.priceMonthly, input.priceYearly, input.extraFlatMonthly, input.extraFlatYearly).forEach {
             require(it >= BigDecimal.ZERO && it < BigDecimal(100_000)) { "Prices are from 0 to 99,999.99 rupees" }
         }
-        require(input.trialDays in 0..365) { "A trial lasts 0 to 365 days" }
         require(input.maxFlats == null || input.maxFlats > 0) { "Max flats must be positive (or empty for no limit)" }
         require(input.includedFlats == null || input.includedFlats > 0) { "Included flats must be positive (or empty for any number)" }
         require(input.recommendedFromFlats > 0) { "\"Recommended from\" is at least 1 flat" }
+        require(input.onlinePaymentCommissionPercent >= BigDecimal.ZERO && input.onlinePaymentCommissionPercent <= BigDecimal(100)) {
+            "The online payment commission is 0 to 100%"
+        }
         // Flats beyond the included ones must either cost something or not be allowed.
         val extraAllowed = input.includedFlats != null && (input.maxFlats == null || input.maxFlats > input.includedFlats)
         require(!extraAllowed || (input.extraFlatMonthly != null && input.extraFlatYearly != null)) {

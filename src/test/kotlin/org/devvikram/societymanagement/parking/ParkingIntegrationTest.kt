@@ -15,6 +15,7 @@ import org.devvikram.societymanagement.society.service.SocietySettingsService
 import org.devvikram.societymanagement.society.service.WingService
 import org.devvikram.societymanagement.subscription.model.BillingCycle
 import org.devvikram.societymanagement.subscription.repository.PlanRepository
+import org.devvikram.societymanagement.subscription.service.InvoiceService
 import org.devvikram.societymanagement.subscription.service.SubscriptionService
 import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.AssignRoleCommand
@@ -59,6 +60,7 @@ class ParkingIntegrationTest {
     @Autowired lateinit var flatService: FlatService
     @Autowired lateinit var settingsService: SocietySettingsService
     @Autowired lateinit var subscriptionService: SubscriptionService
+    @Autowired lateinit var invoiceService: InvoiceService
     @Autowired lateinit var planRepository: PlanRepository
     @Autowired lateinit var notificationListener: ParkingNotificationListener
     @Autowired lateinit var pushNotifier: RecordingPushNotifier
@@ -310,12 +312,14 @@ class ParkingIntegrationTest {
     @Test
     fun `parking is a paid module, Basic answers 402 and Standard works`() {
         val slotId = slot("C-1")
-        subscriptionService.startTrial(societyId, planRepository.findByCode("BASIC")!!.id!!, BillingCycle.MONTHLY, null)
+        subscriptionService.startSubscription(societyId, planRepository.findByCode("BASIC")!!.id!!, BillingCycle.MONTHLY, null)
         call(committee, HttpMethod.GET, "/api/societies/$societyId/parking/slots").andExpect(status().isPaymentRequired)
         call(residentA, HttpMethod.GET, "/api/flats/$flatA/parking").andExpect(status().isPaymentRequired)
         allot(slotId, flatA).andExpect(status().isPaymentRequired)
 
         subscriptionService.changePlan(societyId, planRepository.findByCode("STANDARD")!!.id!!, null, secretary.id!!)
+        // A change on a paid plan applies with the next invoice (the first one is due today).
+        invoiceService.issueDue(societyId, null, subscriptionService.today())
         call(committee, HttpMethod.GET, "/api/societies/$societyId/parking/slots").andExpect(status().isOk)
         allot(slotId, flatA).andExpect(status().isOk)
     }
