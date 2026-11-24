@@ -40,7 +40,7 @@ online payments merged — see [Improvement backlog](#improvement-backlog).
 | 26 | Governance | 4 | 28 | 1 | 21 (50) | Elections (⏸ later) |
 | 27 | Notifications | 3 | 4 | — | — | Inbox, preferences, multi-device |
 | 30 | Subscription & billing | 5 | 45 | 0 | 22 (63) | — |
-| 28/29/31 | Reporting, audit, platform admin | 3 | — | 1 | — | Dashboard API, global audit log |
+| 28/29/31 | Reporting, audit, platform admin | 5 | — | 1 | — | Dashboard API, stats and graphs, global audit log |
 
 ---
 
@@ -256,7 +256,8 @@ Not yet: the OP3 tests, full suite and newman run; never tested in a browser.
 | Feature | Sub-features | Status | Web |
 |---|---|---|---|
 | Exports | CSV in visitors, complaints, maintenance, finance, staff, parking, policies, payments, permissions | ✅ | per module |
-| Dashboard | Web dashboard per persona built from other modules' APIs; no dashboard endpoint (`DASHBOARD.OVERVIEW.VIEW`) | 🟡 | `/dashboard` |
+| Dashboard | Web dashboard per persona built from other modules' APIs; no dashboard endpoint (`DASHBOARD.OVERVIEW.VIEW`); counts capped at 100 rows | 🟡 | `/dashboard` |
+| Stats and graphs | Time series and breakdowns for charts (money and operations); no chart library in the web | ❌ in the backlog | — |
 | Audit | Module-local only: finance audit log, permission history, complaint timeline, visitor override; no global audit log | 🟡 (global log ⏸ phase 3) | `/finance/audit` |
 | Platform admin | Super-admin endpoints live in their own modules (societies, roles, registrations, billing, payments) | 🟡 | several |
 
@@ -292,7 +293,36 @@ From the tables above, for the "improve what we have" phase. Not in priority ord
 - Online payments: partial refunds.
 - Onboarding/reconciliation: Excel import; Excel/PDF bank statements.
 - Invitations/onboarding: SMS/WhatsApp delivery (needs a provider).
-- Dashboard: a backend overview endpoint instead of many calls.
+
+**UI (web)**
+
+In place: Angular Material with the modernised theme, light/dark mode (follows the OS, can be pinned),
+loading and empty states on most screens, `aria-*` labels, 12 Playwright e2e specs (auth, complaints,
+finance, maintenance, notices, onboarding, passwords, permissions, reconciliation, visitors, layout, screens).
+- Phone layouts: only 18 style files have responsive rules for 63 feature screens; staff, parking, online
+  payments, subscription, users, invitations and notices have none. Check every screen at phone width,
+  gate screens first (guards use phones).
+- E2E tests missing for staff, parking, online payments, policies, governance, subscription, invitations,
+  structure.
+- Browser walkthrough of staff, parking and online payments (never done).
+- Accessibility check: keyboard use, contrast, screen-reader labels.
+- Languages: English only; decide whether Hindi/Marathi are needed.
+- Charts: see "Dashboard and stats" below.
+
+**Dashboard and stats (graphs)**
+
+The backend does the counting and grouping in the database; the web only draws. Endpoints check
+permissions per role, so a Flutter app can reuse them.
+- Dashboard endpoint `GET /api/societies/{id}/dashboard` (`DASHBOARD.OVERVIEW.VIEW`): headline counts for
+  the user's role in one call. Today the web makes about 10 calls and counts lists of at most 100 rows,
+  so counts above 100 are wrong.
+- Stats endpoints (time series and breakdowns for charts):
+  - Money: maintenance billed vs collected per month, dues and defaulters over time, collections by mode
+    (cash/cheque/online), expenses by category, income vs expenditure per month.
+  - Operations: complaints opened vs resolved per month (and by category/status), visitors per day,
+    staff attendance, parking occupancy.
+- Web: add a chart library (Chart.js via `ng2-charts`, or ECharts) and a stats section on the
+  dashboard; none exists today.
 
 **On hold**
 - Finance V1.1 and "later" items (listed in section 15).
