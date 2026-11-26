@@ -78,6 +78,9 @@ java -jar societyManagement-1.0.0.jar --spring.profiles.active=prod
 
 ## Deploy
 
+Step-by-step for the free Oracle Cloud server (Docker Compose with Caddy, this API and PostgreSQL):
+[docs/DEPLOY_ORACLE.md](docs/DEPLOY_ORACLE.md). The rest of this section is the general reference.
+
 Run with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`). It removes the dev defaults for the
 database and the JWT secret, so the app will not start until these are set:
 

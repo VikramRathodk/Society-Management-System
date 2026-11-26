@@ -1,0 +1,12 @@
+.git
+.gradle
+.idea
+.kotlin
+.run
+build
+deploy
+docs
+postman
+scripts
+secrets
+*.md

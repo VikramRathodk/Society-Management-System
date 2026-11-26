@@ -1,0 +1,66 @@
+# Production stack for one server: Caddy (HTTPS + web app + /api proxy) → Spring Boot → PostgreSQL.
+# Run from this folder: `docker compose up -d --build`. Settings come from deploy/.env (see .env.example).
+# Only Caddy publishes ports; the backend and the database are reachable inside this network only.
+
+name: sahvasa
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  backend:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      WEB_BASE_URL: https://${DOMAIN}
+      FIREBASE_CREDENTIALS: /app/secrets/firebase-service-account.json
+      TZ: Asia/Kolkata
+    volumes:
+      - ../secrets:/app/secrets:ro
+    mem_limit: ${BACKEND_MEMORY:-2g}
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *logging
+
+  web:
+    build: ${WEB_DIR:-../../web}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

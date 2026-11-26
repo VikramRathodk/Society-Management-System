@@ -39,6 +39,8 @@ class SecurityConfig(
                 it.requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                 // Payment gateway webhooks: trusted only through their signature, checked by the handler.
                 it.requestMatchers("/api/webhooks/**").permitAll()
+                // Uptime checks: only the bare UP/DOWN status is exposed (see management.* properties).
+                it.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 // The container's internal forward to /error (unmapped path, uncaught 500) carries no token;
                 // without this it is re-authorized and every such error reaches the client as a 401.
                 // The original request was already authorized before it got here.
