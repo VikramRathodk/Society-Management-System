@@ -29,6 +29,9 @@ class SocietyApplication(
     @Column(nullable = false)
     var city: String,
 
+    // Null for registrations made before the form asked for it.
+    var state: String? = null,
+
     var address: String?,
 
     @Column(name = "approx_flats")

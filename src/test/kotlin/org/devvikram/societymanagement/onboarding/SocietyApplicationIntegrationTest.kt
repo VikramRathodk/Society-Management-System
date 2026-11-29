@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -29,12 +30,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 // Both ways a society gets in (step O2): created by the super admin with a secretary invitation, or
-// registered from the public site and approved. Same annotations as the other integration tests, so they
-// share one context.
+// registered from the public site and approved by the super admin. Auto-approve is off here, so each
+// registration waits for review (SocietyAutoApproveIntegrationTest covers the default, instant sign-up).
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 @Import(RecordingPushConfig::class)
+@TestPropertySource(properties = ["app.onboarding.auto-approve=false"])
 class SocietyApplicationIntegrationTest {
 
     @Autowired lateinit var mockMvc: MockMvc
@@ -74,7 +76,7 @@ class SocietyApplicationIntegrationTest {
         JsonPath.read<Number>(result.andReturn().response.contentAsString, path).toLong()
 
     private fun application(phone: String, society: String = "Green Meadows ${(1000..9999).random()}") = """
-        {"societyName":"$society","city":"Pune","address":"Baner Road","approxFlats":120,
+        {"societyName":"$society","city":"Pune","state":"Maharashtra","address":"Baner Road","approxFlats":120,
          "applicantName":"Anita Desai","applicantPhone":"$phone","applicantEmail":"anita@example.com",
          "password":"chosen-pass-1","message":"Please call after 6 pm"}
     """.trimIndent()
@@ -160,6 +162,7 @@ class SocietyApplicationIntegrationTest {
         assertEquals(SocietyStatus.SETUP, society.status)
         assertEquals(SocietySource.SELF_SIGNUP, society.source)
         assertEquals("Pune", society.city)
+        assertEquals("Maharashtra", society.state)
         assertEquals(phone, society.contactPhone)
 
         val account = assertNotNull(userService.getByPhone(phone))
@@ -179,7 +182,7 @@ class SocietyApplicationIntegrationTest {
     fun `a signed-in user registers with their own account`() {
         val member = user("COMMITTEE", societyService.createSociety("Where I Live").id!!)
         val number = idOf(
-            send("POST", "/api/society-applications/public", member, """{"societyName":"My Second Society","city":"Nashik"}""")
+            send("POST", "/api/society-applications/public", member, """{"societyName":"My Second Society","city":"Nashik","state":"Maharashtra"}""")
                 .andExpect(status().isCreated)
         )
         send("GET", "/api/society-applications/$number", superAdmin)
@@ -193,11 +196,17 @@ class SocietyApplicationIntegrationTest {
     }
 
     @Test
-    fun `new applicants need a name, phone and password, and an existing phone must sign in`() {
-        send("POST", "/api/society-applications/public", null, """{"societyName":"Half Filled","city":"Pune"}""")
+    fun `new applicants need a name, phone, email and password, and an existing phone must sign in`() {
+        send("POST", "/api/society-applications/public", null, """{"societyName":"Half Filled","city":"Pune","state":"Maharashtra"}""")
+            .andExpect(status().isBadRequest)
+        // No state.
+        send("POST", "/api/society-applications/public", null, application(randomPhone()).replace(""""state":"Maharashtra",""", ""))
+            .andExpect(status().isBadRequest)
+        // No email.
+        send("POST", "/api/society-applications/public", null, application(randomPhone()).replace(""""applicantEmail":"anita@example.com",""", ""))
             .andExpect(status().isBadRequest)
         send("POST", "/api/society-applications/public", null,
-            """{"societyName":"Short","city":"Pune","applicantName":"A","applicantPhone":"${randomPhone()}","password":"short"}""")
+            """{"societyName":"Short","city":"Pune","state":"Maharashtra","applicantName":"A","applicantPhone":"${randomPhone()}","password":"short"}""")
             .andExpect(status().isBadRequest)
         val existing = user("SUPER_ADMIN")
         send("POST", "/api/society-applications/public", null, application(existing.phone))

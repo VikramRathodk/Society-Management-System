@@ -9,6 +9,7 @@ import org.devvikram.societymanagement.society.model.SocietySource
 import org.devvikram.societymanagement.society.model.SocietyStatus
 import org.devvikram.societymanagement.society.service.SocietyProfileCommand
 import org.devvikram.societymanagement.society.service.SocietyService
+import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.AssignRoleCommand
 import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.beans.factory.annotation.Value
@@ -18,11 +19,12 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-// What the public form sends. Signed-in applicants use their account, so applicant name, phone and password
-// are only needed from someone new.
+// What the public form sends. Signed-in applicants use their account, so applicant name, phone, email and
+// password are only needed from someone new.
 data class SubmitApplicationCommand(
     val societyName: String,
     val city: String,
+    val state: String,
     val address: String?,
     val approxFlats: Int?,
     val applicantName: String?,
@@ -32,9 +34,11 @@ data class SubmitApplicationCommand(
     val message: String?,
 )
 
-// Self-signup: an application waits for the super admin, who calls the applicant to confirm (there is no
-// OTP). Approving creates the society in Setup, the applicant's account and their SECRETARY role in one
-// transaction, so a failure leaves nothing half made.
+// Self-signup. With auto-approve on (the default), a registration is approved as it is submitted: the
+// society in Setup, the applicant's account and their SECRETARY role are created at once, so the
+// applicant signs in and sets up straight away. With it off, an application waits for the super admin, who
+// calls the applicant to confirm (there is no OTP) and approves or rejects it. Either way approving happens
+// in one transaction, so a failure leaves nothing half made.
 @Service
 class SocietyApplicationService(
     private val repository: SocietyApplicationRepository,
@@ -43,6 +47,7 @@ class SocietyApplicationService(
     private val clock: Clock,
     @Value("\${app.onboarding.self-signup-enabled:true}") val selfSignupEnabled: Boolean,
     @Value("\${app.onboarding.applications-per-ip-per-hour:5}") private val perIpPerHour: Long,
+    @Value("\${app.onboarding.auto-approve:true}") val autoApprove: Boolean,
 ) {
     @Transactional
     fun submit(command: SubmitApplicationCommand, signedInUserId: Long?, ip: String?): SocietyApplication {
@@ -63,6 +68,7 @@ class SocietyApplicationService(
         } else {
             name = requireNotNull(command.applicantName?.trim()?.takeIf { it.isNotEmpty() }) { "Your name is required" }
             phone = requireNotNull(command.applicantPhone?.trim()?.takeIf { it.isNotEmpty() }) { "Your phone number is required" }
+            requireNotNull(command.applicantEmail.clean()) { "Your email address is required" }
             val password = requireNotNull(command.password?.takeIf { it.isNotEmpty() }) { "Choose a password for your account" }
             if (userService.getByPhone(phone) != null) {
                 throw ConflictException("This phone number already has an account. Sign in and register the society from there.")
@@ -72,10 +78,11 @@ class SocietyApplicationService(
         if (repository.hasPending(phone)) {
             throw ConflictException("There is already a registration waiting for this phone number. We'll call you soon.")
         }
-        return repository.save(
+        val application = repository.save(
             SocietyApplication(
                 societyName = command.societyName.trim(),
                 city = command.city.trim(),
+                state = command.state.trim(),
                 address = command.address.clean(),
                 approxFlats = command.approxFlats,
                 applicantName = name,
@@ -88,6 +95,8 @@ class SocietyApplicationService(
                 createdIp = ip,
             )
         )
+        // Nobody reviews an automatic approval, so reviewedBy stays empty.
+        return if (autoApprove) createSocietyFor(application, reviewer = null, now) else application
     }
 
     // The applicant checks on their registration with its number and their phone.
@@ -115,7 +124,12 @@ class SocietyApplicationService(
                     )
                 }
             }
+        return createSocietyFor(application, userService.getById(reviewerId), now)
+    }
 
+    // Approves: creates the society, the account (or adds the role to the applicant's own) and the
+    // SECRETARY role. `reviewer` is null when the registration was approved automatically.
+    private fun createSocietyFor(application: SocietyApplication, reviewer: User?, now: Instant): SocietyApplication {
         val society = societyService.createSociety(
             name = application.societyName,
             address = application.address,
@@ -125,7 +139,7 @@ class SocietyApplicationService(
         // What the form already told us goes into the profile; the secretary completes the rest.
         societyService.updateProfile(
             society.id!!,
-            SocietyProfileCommand(city = application.city, contactPhone = application.applicantPhone, contactEmail = application.applicantEmail),
+            SocietyProfileCommand(city = application.city, state = application.state, contactPhone = application.applicantPhone, contactEmail = application.applicantEmail),
         )
         val secretary = AssignRoleCommand(roleCode = "SECRETARY", societyId = society.id)
         val user = application.applicantUser?.also { userService.assignRole(it.id!!, secretary) }
@@ -138,7 +152,8 @@ class SocietyApplicationService(
         application.society = society
         application.applicantUser = user
         application.passwordHash = null
-        decided(application, reviewerId, now)
+        application.reviewedAt = now
+        application.reviewedBy = reviewer
         return repository.save(application)
     }
 

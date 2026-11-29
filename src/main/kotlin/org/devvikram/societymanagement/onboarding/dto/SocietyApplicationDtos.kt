@@ -54,10 +54,11 @@ data class NewSocietyResponse(val society: SocietyResponse, val secretaryInvitat
 
 // ---- Self-signup ----
 
-// Applicant name, phone and password are needed unless the caller is signed in (their account is used).
+// Applicant name, phone, email and password are needed unless the caller is signed in (their account is used).
 data class SocietyApplicationRequest(
     @field:NotBlank @field:Size(max = 255) val societyName: String,
     @field:NotBlank @field:Size(max = 100) val city: String,
+    @field:NotBlank @field:Size(max = 60) val state: String,
     @field:Size(max = 500) val address: String? = null,
     @field:Min(1) @field:Max(10000) val approxFlats: Int? = null,
     @field:Size(max = 255) val applicantName: String? = null,
@@ -67,7 +68,7 @@ data class SocietyApplicationRequest(
     @field:Size(max = 1000) val message: String? = null,
 ) {
     fun toCommand() = SubmitApplicationCommand(
-        societyName, city, address, approxFlats, applicantName, applicantPhone, applicantEmail, password, message,
+        societyName, city, state, address, approxFlats, applicantName, applicantPhone, applicantEmail, password, message,
     )
 }
 
@@ -83,10 +84,12 @@ data class ApplicationStatusResponse(
     val createdAt: Instant,
     val reviewedAt: Instant?,
     val reason: String?,
+    // Once approved: the new society, so the web app can open its setup.
+    val societyId: Long? = null,
 ) {
     companion object {
         fun from(a: SocietyApplication) =
-            ApplicationStatusResponse(a.id!!, a.societyName, a.status, a.createdAt, a.reviewedAt, a.reason)
+            ApplicationStatusResponse(a.id!!, a.societyName, a.status, a.createdAt, a.reviewedAt, a.reason, a.society?.id)
     }
 }
 
@@ -95,6 +98,7 @@ data class SocietyApplicationResponse(
     val id: Long,
     val societyName: String,
     val city: String,
+    val state: String?,
     val address: String?,
     val approxFlats: Int?,
     val applicantName: String,
@@ -115,6 +119,7 @@ data class SocietyApplicationResponse(
             id = a.id!!,
             societyName = a.societyName,
             city = a.city,
+            state = a.state,
             address = a.address,
             approxFlats = a.approxFlats,
             applicantName = a.applicantName,
