@@ -14,6 +14,10 @@ class ModuleDependencyTest {
     private val allowed: Map<String, Set<String>> = mapOf(
         "common" to emptySet(),
         "notification" to emptySet(),
+        // India's states and cities: read-only reference lists for address forms. Uses nothing.
+        "location" to emptySet(),
+        // The module catalog (app_module): which modules exist and which are paid. The platform edits it.
+        "catalog" to setOf("common", "authorization"),
         "authorization" to setOf("common"),
         "society" to setOf("common", "authorization"),
         "user" to setOf("common", "authorization", "society", "notification"),
@@ -27,7 +31,8 @@ class ModuleDependencyTest {
         "finance" to setOf("common", "authorization", "society", "user", "notification", "maintenance"),
         "policy" to setOf("common", "authorization", "society", "user", "notification"),
         "governance" to setOf("common", "authorization", "society", "user", "notification", "notice", "policy"),
-        "subscription" to setOf("common", "authorization", "society", "user", "notification"),
+        // catalog: which permissions belong to a paid module, for the plan check.
+        "subscription" to setOf("common", "authorization", "society", "user", "notification", "catalog"),
         "staff" to setOf("common", "authorization", "society", "user", "notification"),
         // maintenance: flat charges and the bill line hook; visitor: visitor slots and the exit event.
         "parking" to setOf("common", "authorization", "society", "user", "notification", "maintenance", "visitor"),

@@ -4,11 +4,13 @@ import jakarta.validation.Valid
 import org.devvikram.societymanagement.authorization.Access
 import org.devvikram.societymanagement.authorization.AccessService
 import org.devvikram.societymanagement.authorization.Permissions
+import org.devvikram.societymanagement.catalog.service.ModuleCatalog
 import org.devvikram.societymanagement.society.service.SocietyService
 import org.devvikram.societymanagement.subscription.dto.BillingContactRequest
 import org.devvikram.societymanagement.subscription.dto.CancelSubscriptionRequest
 import org.devvikram.societymanagement.subscription.dto.ChangePlanRequest
 import org.devvikram.societymanagement.subscription.dto.DiscountRequest
+import org.devvikram.societymanagement.subscription.dto.ModulePlansRequest
 import org.devvikram.societymanagement.subscription.dto.PlanRecommendationResponse
 import org.devvikram.societymanagement.subscription.dto.PlanRequest
 import org.devvikram.societymanagement.subscription.dto.PlanResponse
@@ -16,7 +18,6 @@ import org.devvikram.societymanagement.subscription.dto.StartAllResponse
 import org.devvikram.societymanagement.subscription.dto.StartSubscriptionRequest
 import org.devvikram.societymanagement.subscription.dto.SubscriptionResponse
 import org.devvikram.societymanagement.subscription.dto.SubscriptionAccessResponse
-import org.devvikram.societymanagement.subscription.model.PlanModule
 import org.devvikram.societymanagement.subscription.service.InvoiceService
 import org.devvikram.societymanagement.subscription.service.SubscriptionGate
 import org.devvikram.societymanagement.subscription.service.SubscriptionService
@@ -42,6 +43,7 @@ class SubscriptionController(
     private val accessService: AccessService,
     private val gate: SubscriptionGate,
     private val invoiceService: InvoiceService,
+    private val moduleCatalog: ModuleCatalog,
 ) {
     // ---- Plans ----
 
@@ -50,6 +52,13 @@ class SubscriptionController(
     fun plans(): List<PlanResponse> {
         val access = accessService.current()
         return subscriptionService.plans().filter { it.active || access.canOnPlatform(Permissions.PLATFORM_BILLING_VIEW) }.map(PlanResponse::from)
+    }
+
+    // The Modules page: which plans include a paid module (plans with "everything" always do). Answers every plan.
+    @PutMapping("/api/platform/modules/{code}/plans")
+    fun setModulePlans(@PathVariable code: String, @Valid @RequestBody request: ModulePlansRequest): List<PlanResponse> {
+        platform(Permissions.PLATFORM_BILLING_UPDATE)
+        return subscriptionService.setModulePlans(code, request.planIds.toSet()).map(PlanResponse::from)
     }
 
     // Public (the landing page's pricing): the plans on offer, no sign-in needed.
@@ -160,12 +169,12 @@ class SubscriptionController(
             throw AccessDeniedException("You are not a member of this society")
         }
         val state = gate.stateOf(societyId)
-            ?: return SubscriptionAccessResponse(false, null, null, PAID_MODULES, false, null, null, null, null)
+            ?: return SubscriptionAccessResponse(false, null, null, moduleCatalog.paidCodes(), false, null, null, null, null)
         return SubscriptionAccessResponse(
             billing = true,
             status = state.status,
             planName = state.plan.name,
-            modules = PAID_MODULES.filter(state.plan::includes).toSet(),
+            modules = moduleCatalog.paidCodes().filter(state.plan::includes).toSet(),
             readOnly = state.readOnly,
             overdueInvoiceId = state.overdue?.id,
             overdueInvoiceNumber = state.overdue?.number,
@@ -197,7 +206,4 @@ class SubscriptionController(
         return access
     }
 
-    companion object {
-        private val PAID_MODULES = PlanModule.entries.filter { it != PlanModule.ALL }.toSet()
-    }
 }

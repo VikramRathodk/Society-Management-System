@@ -1,20 +1,20 @@
 package org.devvikram.societymanagement.subscription.model
 
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
+import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
-
-// Paid modules a plan may include; core modules (sign-in, structure, residents, visitors, notices,
-// complaints, staff) are in every plan. ALL also covers modules added later.
-enum class PlanModule { MAINTENANCE, FINANCE, POLICIES, GOVERNANCE, PARKING, ONLINE_PAYMENTS, ALL }
 
 @Entity
 @Table(name = "plan")
@@ -47,10 +47,6 @@ class Plan(
     // The most flats a society on the plan may have (null: no limit).
     @Column(name = "max_flats")
     var maxFlats: Int?,
-
-    // Comma-separated PlanModule names.
-    @Column(nullable = false)
-    var modules: String,
 
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.now(),
@@ -89,10 +85,27 @@ class Plan(
 
     fun fits(flats: Int): Boolean = maxFlats == null || flats <= maxFlats!!
 
-    val moduleSet: Set<PlanModule>
-        get() = modules.split(',').mapNotNull { m -> PlanModule.entries.firstOrNull { it.name == m.trim() } }.toSet()
+    // The paid modules the plan includes, by code (app_module, see the catalog module); core modules are in
+    // every plan and never listed.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "plan_module", joinColumns = [JoinColumn(name = "plan_id")])
+    @Column(name = "module_code", length = 30)
+    var moduleCodes: MutableSet<String> = mutableSetOf()
 
-    fun includes(module: PlanModule) = PlanModule.ALL in moduleSet || module in moduleSet
+    // Every paid module, including ones added later.
+    @Column(name = "all_modules", nullable = false)
+    var allModules: Boolean = false
+
+    fun includes(moduleCode: String) = allModules || moduleCode in moduleCodes
+
+    // As the API shows it: the codes, plus ALL for "everything".
+    val moduleList: Set<String>
+        get() = if (allModules) moduleCodes + ALL_MODULES else moduleCodes.toSet()
+
+    companion object {
+        // In plan requests and responses: every paid module, including ones added later.
+        const val ALL_MODULES = "ALL"
+    }
 }
 
 enum class BillingCycle { MONTHLY, YEARLY }
