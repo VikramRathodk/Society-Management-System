@@ -1,5 +1,7 @@
 package org.devvikram.societymanagement.subscription.service
 
+import org.devvikram.societymanagement.catalog.service.ModuleBecameCore
+import org.devvikram.societymanagement.catalog.service.ModuleCatalog
 import org.devvikram.societymanagement.common.exception.ConflictException
 import org.devvikram.societymanagement.common.exception.PaymentRequiredException
 import org.devvikram.societymanagement.society.model.SocietyStatus
@@ -8,7 +10,6 @@ import org.devvikram.societymanagement.society.service.SocietyService
 import org.devvikram.societymanagement.society.service.SocietyWentLive
 import org.devvikram.societymanagement.subscription.model.BillingCycle
 import org.devvikram.societymanagement.subscription.model.Plan
-import org.devvikram.societymanagement.subscription.model.PlanModule
 import org.devvikram.societymanagement.subscription.model.Subscription
 import org.devvikram.societymanagement.subscription.model.SubscriptionEvent
 import org.devvikram.societymanagement.subscription.model.SubscriptionEventKind
@@ -38,7 +39,7 @@ data class PlanInput(
     val extraFlatMonthly: BigDecimal? = null,
     val extraFlatYearly: BigDecimal? = null,
     val maxFlats: Int? = null,
-    val modules: Set<PlanModule> = emptySet(),
+    val modules: Set<String> = emptySet(),
     val active: Boolean = true,
     val sortOrder: Int = 0,
     val featured: Boolean = false,
@@ -80,6 +81,7 @@ class SubscriptionService(
     private val societyService: SocietyService,
     private val flatRepository: FlatRepository,
     private val userRoleRepository: UserRoleRepository,
+    private val moduleCatalog: ModuleCatalog,
     private val clock: Clock,
     @Value("\${app.report.zone}") private val zone: ZoneId,
     // Off: no subscription starts by itself (platform billing not switched on yet).
@@ -111,8 +113,8 @@ class SubscriptionService(
                 extraFlatMonthly = input.extraFlatMonthly?.let(::money),
                 extraFlatYearly = input.extraFlatYearly?.let(::money),
                 maxFlats = input.maxFlats,
-                modules = input.modules.joinToString(",") { it.name },
             ).apply {
+                setModules(this, input.modules)
                 active = input.active
                 sortOrder = input.sortOrder
                 featured = input.featured
@@ -148,7 +150,7 @@ class SubscriptionService(
         plan.extraFlatMonthly = input.extraFlatMonthly?.let(::money)
         plan.extraFlatYearly = input.extraFlatYearly?.let(::money)
         plan.maxFlats = input.maxFlats
-        plan.modules = input.modules.joinToString(",") { it.name }
+        setModules(plan, input.modules)
         plan.active = input.active
         plan.sortOrder = input.sortOrder
         plan.featured = input.featured
@@ -390,9 +392,51 @@ class SubscriptionService(
     fun all(): List<SubscriptionView> = subscriptionRepository.findAll().mapNotNull { view(it.societyId) }
 
     // The paid modules the society may use now (core modules are always allowed); null without billing.
-    fun modulesOf(societyId: Long): Set<PlanModule>? {
+    fun modulesOf(societyId: Long): Set<String>? {
         val subscription = subscriptionRepository.findBySociety(societyId) ?: return null
-        return plan(subscription.planId).moduleSet
+        val plan = plan(subscription.planId)
+        return moduleCatalog.paidCodes().filter(plan::includes).toSet()
+    }
+
+    // The Modules page: which plans include this paid module. Plans with "everything" include it anyway and
+    // are left alone.
+    @Transactional
+    fun setModulePlans(code: String, planIds: Set<Long>): List<Plan> {
+        val module = moduleCatalog.byCode(code) ?: throw NoSuchElementException("Module $code not found")
+        require(module.paid) { "${module.name} is in every plan; make it a paid module first" }
+        val unknown = planIds - planRepository.findAll().mapNotNull { it.id }.toSet()
+        require(unknown.isEmpty()) { "No plan ${unknown.sorted().joinToString()}" }
+        planRepository.findAll().filter { !it.allModules }.forEach { plan ->
+            val wanted = plan.id in planIds
+            if (wanted != (module.code in plan.moduleCodes)) {
+                if (wanted) plan.moduleCodes.add(module.code) else plan.moduleCodes.remove(module.code)
+                plan.updatedAt = Instant.now()
+                planRepository.save(plan)
+            }
+        }
+        return planRepository.findAll()
+    }
+
+    // A module that is no longer paid is in every plan, so plans stop listing it (in the same transaction).
+    @EventListener
+    fun onModuleBecameCore(event: ModuleBecameCore) {
+        planRepository.findAll().filter { event.code in it.moduleCodes }.forEach { plan ->
+            plan.moduleCodes.remove(event.code)
+            plan.updatedAt = Instant.now()
+            planRepository.save(plan)
+        }
+    }
+
+    // A plan's modules from a request: paid module codes from the catalog, or ALL for every one (including
+    // modules added later). Core modules are in every plan, so naming one is a mistake worth reporting.
+    private fun setModules(plan: Plan, requested: Set<String>) {
+        val codes = requested.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
+        val paid = moduleCatalog.paidCodes()
+        val unknown = codes - paid - Plan.ALL_MODULES
+        require(unknown.isEmpty()) { "Not a paid module: ${unknown.sorted().joinToString()}" }
+        plan.allModules = Plan.ALL_MODULES in codes
+        plan.moduleCodes.clear()
+        plan.moduleCodes.addAll(codes - Plan.ALL_MODULES)
     }
 
     fun flatCount(societyId: Long): Int = flatRepository.findBySocietyId(societyId).size

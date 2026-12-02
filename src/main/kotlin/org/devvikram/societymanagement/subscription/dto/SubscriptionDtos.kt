@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import org.devvikram.societymanagement.subscription.model.BillingCycle
 import org.devvikram.societymanagement.subscription.model.Plan
-import org.devvikram.societymanagement.subscription.model.PlanModule
 import org.devvikram.societymanagement.subscription.model.SubscriptionEventKind
 import org.devvikram.societymanagement.subscription.model.SubscriptionStatus
 import org.devvikram.societymanagement.subscription.service.PlanInput
@@ -26,7 +25,8 @@ data class PlanRequest(
     val extraFlatMonthly: BigDecimal? = null,
     val extraFlatYearly: BigDecimal? = null,
     val maxFlats: Int? = null,
-    val modules: Set<PlanModule> = emptySet(),
+    // Paid module codes (see GET /api/modules), or ALL for every paid module including later ones.
+    val modules: Set<String> = emptySet(),
     val active: Boolean = true,
     val sortOrder: Int = 0,
     val featured: Boolean = false,
@@ -44,6 +44,9 @@ data class PlanRequest(
     )
 }
 
+// The plans that include a paid module (the Modules page).
+data class ModulePlansRequest(val planIds: List<Long> = emptyList())
+
 data class PlanResponse(
     val id: Long,
     val code: String,
@@ -55,7 +58,7 @@ data class PlanResponse(
     val extraFlatMonthly: BigDecimal?,
     val extraFlatYearly: BigDecimal?,
     val maxFlats: Int?,
-    val modules: Set<PlanModule>,
+    val modules: Set<String>,
     val active: Boolean,
     val sortOrder: Int,
     val featured: Boolean,
@@ -67,7 +70,7 @@ data class PlanResponse(
             id = p.id!!, code = p.code, name = p.name, description = p.description,
             priceMonthly = p.priceMonthly, priceYearly = p.priceYearly,
             includedFlats = p.includedFlats, extraFlatMonthly = p.extraFlatMonthly, extraFlatYearly = p.extraFlatYearly,
-            maxFlats = p.maxFlats, modules = p.moduleSet, active = p.active, sortOrder = p.sortOrder,
+            maxFlats = p.maxFlats, modules = p.moduleList, active = p.active, sortOrder = p.sortOrder,
             featured = p.featured, recommendedFromFlats = p.recommendedFromFlats,
             onlinePaymentCommissionPercent = p.onlinePaymentCommissionPercent,
         )
@@ -176,7 +179,7 @@ data class SubscriptionAccessResponse(
     val status: SubscriptionStatus?,
     val planName: String?,
     // The paid modules the society may use (ALL expanded); core modules are always on.
-    val modules: Set<PlanModule>,
+    val modules: Set<String>,
     val readOnly: Boolean,
     val overdueInvoiceId: Long?,
     val overdueInvoiceNumber: String?,

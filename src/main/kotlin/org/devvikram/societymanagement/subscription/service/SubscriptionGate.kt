@@ -1,9 +1,9 @@
 package org.devvikram.societymanagement.subscription.service
 
 import org.devvikram.societymanagement.authorization.SocietyGate
+import org.devvikram.societymanagement.catalog.service.ModuleCatalog
 import org.devvikram.societymanagement.common.exception.PaymentRequiredException
 import org.devvikram.societymanagement.subscription.model.Plan
-import org.devvikram.societymanagement.subscription.model.PlanModule
 import org.devvikram.societymanagement.subscription.model.PlatformInvoice
 import org.devvikram.societymanagement.subscription.model.SubscriptionStatus
 import org.devvikram.societymanagement.subscription.repository.InvoiceRepository
@@ -38,6 +38,8 @@ class SubscriptionGate(
     private val planRepository: PlanRepository,
     private val invoiceRepository: InvoiceRepository,
     private val subscriptionService: SubscriptionService,
+    // Which permissions belong to a paid module, and its name (app_module).
+    private val moduleCatalog: ModuleCatalog,
     // Parking: the gate keeps working while suspended (visitor slots, wrong-parking reports).
     @Value(
         "\${app.billing.suspended-allowed:POLICY.ACKNOWLEDGEMENT.CREATE,GOVERNANCE.VOTE.CREATE," +
@@ -47,11 +49,11 @@ class SubscriptionGate(
     private val allowedWhileSuspended = allowed.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     override fun check(societyId: Long, permission: String): String? {
-        val module = moduleOf(permission) ?: return null
+        val module = moduleCatalog.paidModuleOf(permission) ?: return null
         val state = stateOf(societyId) ?: return null
-        if (!state.plan.includes(module)) {
+        if (!state.plan.includes(module.code)) {
             throw PaymentRequiredException(
-                "${label(module)} isn't part of the ${state.plan.name} plan. Ask the platform to upgrade from the Subscription page."
+                "${module.name} isn't part of the ${state.plan.name} plan. Ask the platform to upgrade from the Subscription page."
             )
         }
         if (state.readOnly && isWrite(permission) && permission !in allowedWhileSuspended) {
@@ -89,27 +91,7 @@ class SubscriptionGate(
     private class Holder(val state: SocietyBillingState?)
 
     companion object {
-        fun moduleOf(permission: String): PlanModule? = when (permission.substringBefore('.')) {
-            "MAINTENANCE" -> PlanModule.MAINTENANCE
-            "FINANCE" -> PlanModule.FINANCE
-            "POLICY" -> PlanModule.POLICIES
-            "GOVERNANCE" -> PlanModule.GOVERNANCE
-            "PARKING" -> PlanModule.PARKING
-            "PAYMENT" -> PlanModule.ONLINE_PAYMENTS
-            else -> null
-        }
-
         // Reading and exporting stay open; everything else changes something.
         fun isWrite(permission: String): Boolean = permission.substringAfterLast('.') !in setOf("VIEW", "EXPORT")
-
-        fun label(module: PlanModule): String = when (module) {
-            PlanModule.MAINTENANCE -> "Maintenance billing"
-            PlanModule.FINANCE -> "Finance and accounts"
-            PlanModule.POLICIES -> "Policies"
-            PlanModule.GOVERNANCE -> "Meetings and governance"
-            PlanModule.PARKING -> "Parking"
-            PlanModule.ONLINE_PAYMENTS -> "Online payments"
-            PlanModule.ALL -> "Everything"
-        }
     }
 }

@@ -18,32 +18,32 @@ online payments merged — see the [improvement backlog](BACKLOG.md).
 
 ## Summary
 
-Categories match the web sidebar, plus Foundation for modules with no screen of their own; the
+Categories match the web sidebar, plus Foundation for the plumbing every module uses; the
 full list, including unbuilt modules, is in [MODULES.md](MODULES.md#categories).
 
 | # | Module | Category | Features | Backend tests | Web specs | Postman folder (requests) | Main gaps |
 |---|---|---|---|---|---|---|---|
 | 1 | Common | Foundation | 6 | 5 | — | — | — |
 | 2 | Auth | Foundation | 2 | 3 | 0 | 1 (4) | Forgot password, sign out everywhere |
-| 3 | User | Residents & property | 5 | 34 | 1 | 5, 6, 10 | One push device per user, self-registration |
+| 3 | User | Foundation | 5 | 34 | 1 | 5, 6, 10 | One push device per user, self-registration |
 | 4 | Authorization & Roles | Foundation | 4 | 45 | 3 | 11, 12, 23 | — |
-| 5–6 | Society & Structure | Administration / Residents & property | 5 | 46 | 4 | 2–4, 13, 15 | Clearing a flat's area |
-| 7 | Onboarding | Administration | 5 | 30 | 6 | 19 (34) | Excel import, SMS/WhatsApp |
-| 8 | Invitations | Residents & property | 5 | 22 | 5 | 16 (18) | SMS/WhatsApp sending, society join QR |
-| 9 | Resident & Membership | Residents & property | 1 | — | — | — | Move-in/out, tenancy (⏸) |
+| 5–6 | Society & Structure | Society setup | 5 | 46 | 4 | 2–4, 13, 15 | Clearing a flat's area |
+| 7 | Onboarding | Society setup | 5 | 30 | 6 | 19 (34) | Excel import, SMS/WhatsApp |
+| 8 | Invitations | Society setup | 5 | 22 | 5 | 16 (18) | SMS/WhatsApp sending, society join QR |
+| 9 | Resident & Membership | Society setup | 1 | — | — | — | Move-in/out, tenancy (⏸) |
 | 10 | Visitors | Gate & security | 4 | 30 | 2 | 7 (24) | — |
-| 11 | Staff | Residents & property | 4 | 24 | 1 | 24 (57) | Payroll, leave (⏸ later) |
+| 11 | Staff | Gate & security | 4 | 24 | 1 | 24 (57) | Payroll, leave (⏸ later) |
 | 13 | Complaints | Community | 4 | 23 | 1 | 9 (17) | Assigning to staff/vendors |
 | 14 | Maintenance | Money | 7 | 58 | 1 | 14 (52) | Financial-year receipt prefix |
 | 15 | Finance | Money | 8 | 96 | 2 | 17 (27), 18 (22) | V1.1 items (⏸) |
 | 16 | Online payments | Money | 6 | 19 | 0 | 26 (19) | Partial refunds; not tested end to end |
-| 17 | Parking | Residents & property | 6 | 31 | 1 | 25 (48) | — |
+| 17 | Parking | Facilities & operations | 6 | 31 | 1 | 25 (48) | — |
 | 22 | Notices | Community | 2 | 18 | 0 | 8 (9) | — |
 | 24 | Policies | Community | 4 | 28 | 1 | 20 (74) | — |
 | 26 | Governance | Community | 4 | 28 | 1 | 21 (50) | Elections (⏸ later) |
 | 27 | Notifications | Foundation | 3 | 4 | — | — | Inbox, preferences, multi-device |
-| 30 | Subscription & billing | Administration | 5 | 45 | 0 | 22 (63) | — |
-| 28/29/31 | Reporting, audit, platform admin | Foundation / Administration | 5 | — | 1 | — | Dashboard API, stats and graphs, global audit log |
+| 30 | Subscription & billing | Platform | 5 | 45 | 0 | 22 (63) | — |
+| 28/29/31 | Reporting, audit, platform admin | Insights / Foundation / Platform | 5 | — | 1 | — | Dashboard API, stats and graphs, global audit log |
 
 ---
 
