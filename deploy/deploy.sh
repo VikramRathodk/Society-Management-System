@@ -6,6 +6,14 @@ set -euo pipefail
 main() {
 cd "$(dirname "$0")"
 
+# One deploy at a time: pushing both repos starts two deploys at once, and two `docker compose up` on the
+# same containers fail. The second waits here, then pulls both repos again, so it deploys everything.
+exec 9> /tmp/sahvasa-deploy.lock
+if ! flock -n 9; then
+  echo "==> Another deploy is running; waiting for it to finish"
+  flock -w 900 9 || { echo "The other deploy did not finish within 15 minutes." >&2; exit 1; }
+fi
+
 for repo in .. ../../web; do
   git -C "$repo" fetch --quiet origin master
   git -C "$repo" checkout --quiet master
