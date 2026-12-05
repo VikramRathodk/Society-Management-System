@@ -27,7 +27,7 @@ class ModuleDependencyTest {
         "complaint" to setOf("common", "authorization", "society", "user", "notification"),
         "maintenance" to setOf("common", "authorization", "society", "user", "notification"),
         "invitation" to setOf("common", "authorization", "society", "user", "notification"),
-        "onboarding" to setOf("common", "authorization", "society", "user", "invitation"),
+        "onboarding" to setOf("common", "authorization", "society", "user", "invitation", "notification"),
         "finance" to setOf("common", "authorization", "society", "user", "notification", "maintenance"),
         "policy" to setOf("common", "authorization", "society", "user", "notification"),
         "governance" to setOf("common", "authorization", "society", "user", "notification", "notice", "policy"),

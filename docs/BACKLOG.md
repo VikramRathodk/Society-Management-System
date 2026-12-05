@@ -1,11 +1,11 @@
-| ✅ | Small head fixes| ✅ | Structured data| ✅ | Canonical and noindex| ✅ | Landing title and description| ✅ | Real `sitemap.xml`| ✅ | Real `robots.txt`# Pending Work
+# Pending Work
 
 Everything still to do, in priority order: launch readiness first, then billing, quality, gaps in the
 modules we have, and the modules not built yet (each with its proposed features and sub-features).
 Module numbers and categories are those in [MODULES.md](MODULES.md); what is already built, feature by
 feature, is in [FEATURES.md](FEATURES.md). Tick items here as they are done and move them to **Done**.
 
-Updated 2026-12-02.
+Updated 2026-12-05.
 
 **Who:** 🧑 you (server, accounts, decisions, content) · 🤖 code work · **Priority:** 🔴 before launch ·
 🟠 first weeks · 🟡 later
@@ -66,6 +66,10 @@ without choosing one.
 Found 2026-12-02 reviewing the sign-up → setup → go-live flow. Self-signup is instant (auto-approve) and
 nothing about the applicant is checked yet.
 
+Emails to the applicant (2026-12-05): welcome with the setup link on instant sign-up; "received", "approved" and
+"not approved" with manual approval (`OnboardingEmails`, after commit, best-effort). They go out once SMTP is set
+(Brevo free, 300/day; a Gmail sender for now, so they may land in spam until the own domain).
+
 **Quick safeguard until OTP exists:** set `SELF_SIGNUP_AUTO_APPROVE=false` on the server, so each
 registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 for now).
 
@@ -82,7 +86,7 @@ registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 
 | ☐ | 9 | "Check status" is a main tab on the register page though instant approval makes it mostly pointless | Show it only when auto-approve is off, or as a small link | 🤖 | 🟡 |
 | ☐ | 10 | Auto-approve is a server setting: switching it off during a spam wave needs a redeploy | A toggle in the super admin's screens (small platform settings table) | 🤖 | 🟡 |
 | ☐ | 11 | 5 registrations per network per hour may block real users behind mobile carriers' shared addresses (CGNAT); the real client address is read correctly behind the proxy | Limit per verified phone once OTP exists; keep a looser per-address limit | 🤖 | 🟡 |
-| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | A confirmation email once SMTP is set | 🤖 | 🟡 |
+| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | A confirmation link in the welcome email once SMTP is set (the welcome email itself is done) | 🤖 | 🟡 |
 
 ---
 
@@ -147,10 +151,11 @@ registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 
 
 ### SEO plan
 
-Started 2026-12-05 (web repo, uncommitted): robots.txt and sitemap.xml served by Caddy from `DOMAIN`, an
+Deployed 2026-12-05: robots.txt and sitemap.xml served by Caddy from `DOMAIN`, an
 X-Robots-Tag noindex header and a noindex meta tag on every app page, per-page titles, descriptions and
 canonical links (`AppTitleStrategy`, route `data.seo`), `en-IN`, icons and manifest, `SoftwareApplication`
-and `FAQPage` structured data. Still to do: the domain move (then the URLs in `src/index.html`), the
+and `FAQPage` structured data, the Search Console verification file. robots.txt also allows `/sitemap.xml`
+(it was blocked at first, so Search Console said "Couldn't fetch"). Still to do: the domain move (then the URLs in `src/index.html`), the
 items below that are not ticked, and checking Google's Rich Results Test after deploying.
 
 Checked 2026-12-02 on the live site: social preview tags, page titles and favicon are in place; nothing else.
@@ -160,16 +165,16 @@ rules and no sitemap. Do it **after the move to the own domain**: rankings belon
 | | Task | Detail | Who | Pri |
 |---|---|---|---|---|
 | ☐ | Own domain first | Rankings built on sahvasa.duckdns.org are lost when the address changes | 🧑 | 🔴 |
-| ☐ | Real `robots.txt` | In `public/`: allow the public pages; disallow `/dashboard`, `/invite`, `/login` and the other app routes; `Sitemap:` line | 🤖 | 🔴 |
-| ☐ | Real `sitemap.xml` | In `public/`: `/`, `/register-society`, `/privacy`, `/terms`, with the domain | 🤖 | 🔴 |
-| ☐ | Landing title and description | e.g. "Sahvasa – Housing Society Management Software in India | Start Free"; ~150-character description naming visitors, maintenance, accounts, AGMs (`src/index.html`) | 🤖 | 🔴 |
-| ☐ | Canonical and noindex | `<link rel="canonical">` on public pages; `noindex` on every signed-in page (via `AppTitleStrategy` or an `X-Robots-Tag` header in Caddy) | 🤖 | 🔴 |
-| ☐ | Structured data | JSON-LD `SoftwareApplication` (India, price from ₹0, category) and `FAQPage` from the landing FAQ | 🤖 | 🔴 |
-| ☐ | Small head fixes | `lang="en-IN"`, Apple touch icon, web manifest | 🤖 | 🟠 |
+| ✅ | Real `robots.txt` | In `public/`: allow the public pages; disallow `/dashboard`, `/invite`, `/login` and the other app routes; `Sitemap:` line | 🤖 | 🔴 |
+| ✅ | Real `sitemap.xml` | In `public/`: `/`, `/register-society`, `/privacy`, `/terms`, with the domain | 🤖 | 🔴 |
+| ✅ | Landing title and description | e.g. "Sahvasa – Housing Society Management Software in India | Start Free"; ~150-character description naming visitors, maintenance, accounts, AGMs (`src/index.html`) | 🤖 | 🔴 |
+| ✅ | Canonical and noindex | `<link rel="canonical">` on public pages; `noindex` on every signed-in page (via `AppTitleStrategy` or an `X-Robots-Tag` header in Caddy) | 🤖 | 🔴 |
+| ✅ | Structured data | JSON-LD `SoftwareApplication` (India, price from ₹0, category) and `FAQPage` from the landing FAQ | 🤖 | 🔴 |
+| ✅ | Small head fixes | `lang="en-IN"`, Apple touch icon, web manifest | 🤖 | 🟠 |
 | ☐ | Pre-render public pages | Build-time prerender of `/`, `/register-society`, `/privacy`, `/terms` (Angular `outputMode`); guard browser-only code (video, theme, Firebase) | 🤖 | 🟠 |
 | ☐ | Real 404s | Unknown addresses answer 404 from Caddy instead of the app page with 200 (soft 404s) | 🤖 | 🟠 |
 | ☐ | Speed | Preload the hero poster, trim the 731 kB initial bundle (Core Web Vitals count for ranking) | 🤖 | 🟠 |
-| ☐ | Search consoles | Google Search Console and Bing Webmaster Tools: verify the domain, submit the sitemap, watch indexing | 🧑 | 🔴 |
+| ☐ | Search consoles | Google Search Console and Bing Webmaster Tools: verify the domain, submit the sitemap, watch indexing · Google verified for sahvasa.duckdns.org and the sitemap submitted 2026-12-05 (waiting for Google to re-read robots.txt); Bing not yet | 🧑 | 🔴 |
 | ☐ | Listings | Google Business Profile (optional); software directories (G2, Capterra India, Indian SaaS lists) | 🧑 | 🟡 |
 | ☐ | Content | Pages per city ("Society management software in Pune") and per feature (maintenance billing, visitor management) | 🧑🤖 | 🟡 |
 
@@ -286,6 +291,9 @@ Each with the features and sub-features proposed for it; numbers match [MODULES.
 
 ## Done
 
+- 2026-12-05: Onboarding emails (welcome, received, approved, not approved); SMTP through Brevo set on the
+  server. SEO basics deployed (robots.txt, sitemap, noindex on app pages, titles, canonicals, structured
+  data, icons); Google Search Console verified.
 - 2026-12-02: Postman collection updated (registration needs state and email; folder 19 follows either
   approval mode; new folder 28 Locations & module catalog; cleanup is now 29) and run in full with newman.
   It found a live bug, fixed (uncommitted): the platform's registrations list and a single registration

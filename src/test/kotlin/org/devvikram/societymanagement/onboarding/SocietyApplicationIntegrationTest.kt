@@ -18,6 +18,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
+import org.devvikram.societymanagement.onboarding.service.OnboardingMail
+import org.devvikram.societymanagement.onboarding.service.OnboardingMailKind
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -37,12 +41,14 @@ import kotlin.test.assertNull
 @Transactional
 @Import(RecordingPushConfig::class)
 @TestPropertySource(properties = ["app.onboarding.auto-approve=false"])
+@RecordApplicationEvents
 class SocietyApplicationIntegrationTest {
 
     @Autowired lateinit var mockMvc: MockMvc
     @Autowired lateinit var jwtService: JwtService
     @Autowired lateinit var userService: UserService
     @Autowired lateinit var societyService: SocietyService
+    @Autowired lateinit var events: ApplicationEvents
 
     private lateinit var superAdmin: User
     // Each test registers from its own address, so the per-address limit never carries over.
@@ -211,6 +217,26 @@ class SocietyApplicationIntegrationTest {
         val existing = user("SUPER_ADMIN")
         send("POST", "/api/society-applications/public", null, application(existing.phone))
             .andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `the applicant is emailed when the registration is received, approved or rejected`() {
+        val approved = idOf(send("POST", "/api/society-applications/public", null, application(randomPhone(), "Lake View")))
+        val rejected = idOf(send("POST", "/api/society-applications/public", null, application(randomPhone(), "Hill Top")))
+        val societyId = idOf(send("POST", "/api/society-applications/$approved/approve", superAdmin), "$.societyId")
+        send("POST", "/api/society-applications/$rejected/reject", superAdmin, """{"reason":"Could not reach you"}""")
+            .andExpect(status().isOk)
+
+        val mails = events.stream(OnboardingMail::class.java).toList()
+        assertEquals(
+            listOf(
+                Triple(OnboardingMailKind.RECEIVED, approved, null), Triple(OnboardingMailKind.RECEIVED, rejected, null),
+                Triple(OnboardingMailKind.APPROVED, approved, societyId), Triple(OnboardingMailKind.REJECTED, rejected, null),
+            ),
+            mails.map { Triple(it.kind, it.applicationId, it.societyId) },
+        )
+        assertEquals(setOf("anita@example.com"), mails.map { it.to }.toSet())
+        assertEquals("Could not reach you", mails.last().reason)
     }
 
     @Test

@@ -23,7 +23,11 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.annotation.Transactional
+import org.devvikram.societymanagement.onboarding.service.OnboardingMail
+import org.devvikram.societymanagement.onboarding.service.OnboardingMailKind
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
@@ -34,12 +38,14 @@ import kotlin.test.assertNotNull
 @AutoConfigureMockMvc
 @Transactional
 @Import(RecordingPushConfig::class)
+@RecordApplicationEvents
 class SocietyAutoApproveIntegrationTest {
 
     @Autowired lateinit var mockMvc: MockMvc
     @Autowired lateinit var jwtService: JwtService
     @Autowired lateinit var userService: UserService
     @Autowired lateinit var societyService: SocietyService
+    @Autowired lateinit var events: ApplicationEvents
 
     private lateinit var ip: String
 
@@ -77,6 +83,11 @@ class SocietyAutoApproveIntegrationTest {
         assertEquals(name, society.name)
         assertEquals(SocietyStatus.SETUP, society.status)
         assertEquals(SocietySource.SELF_SIGNUP, society.source)
+        // A welcome email with the setup link goes out once the registration commits.
+        val welcome = events.stream(OnboardingMail::class.java).toList().single()
+        assertEquals(OnboardingMailKind.WELCOME, welcome.kind)
+        assertEquals("meera@example.com", welcome.to)
+        assertEquals(societyId, welcome.societyId)
         assertEquals("Mumbai", society.city)
         assertEquals("Maharashtra", society.state)
         assertEquals("meera@example.com", society.contactEmail)

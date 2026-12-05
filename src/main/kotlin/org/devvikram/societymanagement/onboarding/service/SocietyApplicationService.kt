@@ -13,6 +13,7 @@ import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.AssignRoleCommand
 import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -45,6 +46,7 @@ class SocietyApplicationService(
     private val societyService: SocietyService,
     private val userService: UserService,
     private val clock: Clock,
+    private val events: ApplicationEventPublisher,
     @Value("\${app.onboarding.self-signup-enabled:true}") val selfSignupEnabled: Boolean,
     @Value("\${app.onboarding.applications-per-ip-per-hour:5}") private val perIpPerHour: Long,
     @Value("\${app.onboarding.auto-approve:true}") val autoApprove: Boolean,
@@ -96,7 +98,28 @@ class SocietyApplicationService(
             )
         )
         // Nobody reviews an automatic approval, so reviewedBy stays empty.
-        return if (autoApprove) createSocietyFor(application, reviewer = null, now) else application
+        return if (autoApprove) {
+            createSocietyFor(application, reviewer = null, now).also { mail(it, OnboardingMailKind.WELCOME) }
+        } else {
+            application.also { mail(it, OnboardingMailKind.RECEIVED) }
+        }
+    }
+
+    // Sent once the transaction commits (OnboardingEmails).
+    private fun mail(application: SocietyApplication, kind: OnboardingMailKind) {
+        events.publishEvent(
+            OnboardingMail(
+                kind = kind,
+                applicationId = application.id!!,
+                to = application.applicantEmail ?: application.applicantUser?.email,
+                name = application.applicantName,
+                phone = application.applicantPhone,
+                societyName = application.societyName,
+                city = application.city,
+                societyId = application.society?.id,
+                reason = application.reason,
+            )
+        )
     }
 
     // The applicant checks on their registration with its number and their phone.
@@ -125,6 +148,7 @@ class SocietyApplicationService(
                 }
             }
         return createSocietyFor(application, userService.getById(reviewerId), now)
+            .also { mail(it, OnboardingMailKind.APPROVED) }
     }
 
     // Approves: creates the society, the account (or adds the role to the applicant's own) and the
@@ -164,7 +188,7 @@ class SocietyApplicationService(
         application.reason = requireNotNull(reason.clean()) { "Give a reason the applicant will see" }
         application.passwordHash = null
         decided(application, reviewerId, clock.instant())
-        return repository.save(application)
+        return repository.save(application).also { mail(it, OnboardingMailKind.REJECTED) }
     }
 
     private fun decided(application: SocietyApplication, reviewerId: Long, now: Instant) {
