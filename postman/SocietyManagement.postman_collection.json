@@ -666,6 +666,10 @@
     {
       "key": "pkChargeId",
       "value": ""
+    },
+    {
+      "key": "onbAutoApprove",
+      "value": ""
     }
   ],
   "item": [
@@ -10400,7 +10404,7 @@
     },
     {
       "name": "19. Society onboarding",
-      "description": "Both ways in, on fresh societies (left behind: they have residents and invitations). Platform-led: the super admin creates a society with its secretary invitation; the secretary joins, fills in the profile, generates wings and flats, stages a residents sheet and goes live, which sends it. Self-signup: a registration from the public site is approved (society, account, secretary role) and another is rejected with a reason. Each run registers two societies from this address: raise APPLICATIONS_PER_IP_PER_HOUR (default 5) for repeated runs within an hour.",
+      "description": "Both ways in, on fresh societies (left behind: they have residents and invitations). Platform-led: the super admin creates a society with its secretary invitation; the secretary joins, fills in the profile, generates wings and flats, stages a residents sheet and goes live, which sends it. Self-signup: a registration from the public site (state and email required) creates the society, account and secretary role; with SELF_SIGNUP_AUTO_APPROVE on (the default) at once, otherwise when the super admin approves it, and another is rejected with a reason. The tests follow whichever mode the backend runs in (onbAutoApprove). Each run registers two societies from this address: raise APPLICATIONS_PER_IP_PER_HOUR (default 5) for repeated runs within an hour.",
       "item": [
         {
           "name": "Registration is open (public)",
@@ -11169,7 +11173,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"societyName\": \"Postman Self Signup {{onbStamp}}\",\n  \"city\": \"Nashik\",\n  \"address\": \"College Road\",\n  \"approxFlats\": 64,\n  \"applicantName\": \"Sam Signup\",\n  \"applicantPhone\": \"{{onbApplicantPhone}}\",\n  \"password\": \"Pass@1234\",\n  \"message\": \"Call after 6 pm\"\n}",
+              "raw": "{\n  \"societyName\": \"Postman Self Signup {{onbStamp}}\",\n  \"city\": \"Nashik\",\n  \"state\": \"Maharashtra\",\n  \"address\": \"College Road\",\n  \"applicantName\": \"Sam Signup\",\n  \"applicantPhone\": \"{{onbApplicantPhone}}\",\n  \"applicantEmail\": \"sam.signup.{{onbStamp}}@example.com\",\n  \"password\": \"Pass@1234\",\n  \"message\": \"Call after 6 pm\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11194,15 +11198,22 @@
                 "exec": [
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "const j = pm.response.json();",
-                  "pm.test(\"waiting\", () => pm.expect(j.status).to.eql(\"PENDING\"));",
-                  "pm.collectionVariables.set(\"onbApplicationNumber\", j.number);"
+                  "// Auto-approve (the default, SELF_SIGNUP_AUTO_APPROVE) creates the society at once; otherwise it waits.",
+                  "const auto = j.status === \"APPROVED\";",
+                  "pm.collectionVariables.set(\"onbAutoApprove\", String(auto));",
+                  "pm.test(auto ? \"approved at once, with its society\" : \"waiting for the platform\", () => {",
+                  "    pm.expect(j.status).to.eql(auto ? \"APPROVED\" : \"PENDING\");",
+                  "    if (auto) pm.expect(j.societyId).to.be.a(\"number\");",
+                  "});",
+                  "pm.collectionVariables.set(\"onbApplicationNumber\", j.number);",
+                  "if (auto) pm.collectionVariables.set(\"onbSignupSocietyId\", j.societyId);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Same phone again while waiting (expect 409)",
+          "name": "Same phone again (expect 409 - waiting, or already has an account)",
           "request": {
             "method": "POST",
             "header": [
@@ -11217,7 +11228,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"societyName\": \"Twice\",\n  \"city\": \"Nashik\",\n  \"applicantName\": \"Sam Signup\",\n  \"applicantPhone\": \"{{onbApplicantPhone}}\",\n  \"password\": \"Pass@1234\"\n}",
+              "raw": "{\n  \"societyName\": \"Twice\",\n  \"city\": \"Nashik\",\n  \"state\": \"Maharashtra\",\n  \"applicantName\": \"Sam Signup\",\n  \"applicantPhone\": \"{{onbApplicantPhone}}\",\n  \"applicantEmail\": \"sam.twice.{{onbStamp}}@example.com\",\n  \"password\": \"Pass@1234\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11253,7 +11264,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"societyName\": \"Existing\",\n  \"city\": \"Pune\",\n  \"applicantName\": \"Olivia\",\n  \"applicantPhone\": \"{{onbSecretaryPhone}}\",\n  \"password\": \"Pass@1234\"\n}",
+              "raw": "{\n  \"societyName\": \"Existing\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"applicantName\": \"Olivia\",\n  \"applicantPhone\": \"{{onbSecretaryPhone}}\",\n  \"applicantEmail\": \"olivia.{{onbStamp}}@example.com\",\n  \"password\": \"Pass@1234\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11274,6 +11285,98 @@
           ]
         },
         {
+          "name": "Register without a state (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"societyName\": \"Missing state\",\n  \"city\": \"Pune\",\n  \"applicantName\": \"Mia Missing\",\n  \"applicantPhone\": \"7000000003\",\n  \"applicantEmail\": \"mia.{{onbStamp}}@example.com\",\n  \"password\": \"Pass@1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/society-applications/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "society-applications",
+                "public"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register without an email (expect 400 - needed from someone new)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"societyName\": \"Missing applicantEmail\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"applicantName\": \"Mia Missing\",\n  \"applicantPhone\": \"7000000003\",\n  \"password\": \"Pass@1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/society-applications/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "society-applications",
+                "public"
+              ]
+            }
+          }
+        },
+        {
           "name": "The applicant checks their registration (public)",
           "request": {
             "method": "GET",
@@ -11290,7 +11393,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"waiting\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING\"));"
+                  "const auto = pm.collectionVariables.get(\"onbAutoApprove\") === \"true\";",
+                  "pm.test(auto ? \"approved\" : \"waiting\", () => pm.expect(pm.response.json().status).to.eql(auto ? \"APPROVED\" : \"PENDING\"));"
                 ]
               }
             }
@@ -11348,11 +11452,20 @@
           ]
         },
         {
-          "name": "Super Admin lists waiting registrations",
+          "name": "Super Admin lists registrations",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/api/society-applications?status=PENDING",
+            "url": {
+              "raw": "{{baseUrl}}/api/society-applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "society-applications"
+              ]
+            },
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -11371,10 +11484,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const auto = pm.collectionVariables.get(\"onbAutoApprove\") === \"true\";",
                   "const a = pm.response.json().find(x => x.id === Number(pm.collectionVariables.get(\"onbApplicationNumber\")));",
-                  "pm.test(\"listed with the applicant\", () => {",
+                  "pm.test(\"listed with the applicant, state and status\", () => {",
                   "    pm.expect(a.applicantName).to.eql(\"Sam Signup\");",
-                  "    pm.expect(a.existingAccount).to.eql(false);",
+                  "    pm.expect(a.state).to.eql(\"Maharashtra\");",
+                  "    pm.expect(a.status).to.eql(auto ? \"APPROVED\" : \"PENDING\");",
+                  "    if (auto) pm.expect(a.reviewedByName).to.eql(null);",
                   "});"
                 ]
               }
@@ -11382,7 +11498,7 @@
           ]
         },
         {
-          "name": "Super Admin approves it (society, account and secretary role)",
+          "name": "Super Admin approves it (expect 409 when it was approved at once)",
           "request": {
             "method": "POST",
             "header": [],
@@ -11404,13 +11520,18 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const j = pm.response.json();",
-                  "pm.test(\"approved with a society\", () => {",
-                  "    pm.expect(j.status).to.eql(\"APPROVED\");",
-                  "    pm.expect(j.societyId).to.be.a(\"number\");",
-                  "});",
-                  "pm.collectionVariables.set(\"onbSignupSocietyId\", j.societyId);"
+                  "const auto = pm.collectionVariables.get(\"onbAutoApprove\") === \"true\";",
+                  "if (auto) {",
+                  "    pm.test(\"already approved: status is 409\", () => pm.response.to.have.status(409));",
+                  "} else {",
+                  "    pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "    const j = pm.response.json();",
+                  "    pm.test(\"approved with a society\", () => {",
+                  "        pm.expect(j.status).to.eql(\"APPROVED\");",
+                  "        pm.expect(j.societyId).to.be.a(\"number\");",
+                  "    });",
+                  "    pm.collectionVariables.set(\"onbSignupSocietyId\", j.societyId);",
+                  "}"
                 ]
               }
             }
@@ -11480,7 +11601,10 @@
                   "const j = pm.response.json();",
                   "pm.test(\"setup\", () => pm.expect(j.status).to.eql(\"SETUP\"));",
                   "pm.test(\"self-signup\", () => pm.expect(j.source).to.eql(\"SELF_SIGNUP\"));",
-                  "pm.test(\"city from the form\", () => pm.expect(j.city).to.eql(\"Nashik\"));"
+                  "pm.test(\"city and state from the form\", () => {",
+                  "    pm.expect(j.city).to.eql(\"Nashik\");",
+                  "    pm.expect(j.state).to.eql(\"Maharashtra\");",
+                  "});"
                 ]
               }
             }
@@ -11531,7 +11655,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"societyName\": \"Postman Rejected {{onbStamp}}\",\n  \"city\": \"Pune\",\n  \"applicantName\": \"Rita Reject\",\n  \"applicantPhone\": \"{{onbRejectPhone}}\",\n  \"password\": \"Pass@1234\"\n}",
+              "raw": "{\n  \"societyName\": \"Postman Rejected {{onbStamp}}\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"applicantName\": \"Rita Reject\",\n  \"applicantPhone\": \"{{onbRejectPhone}}\",\n  \"applicantEmail\": \"rita.{{onbStamp}}@example.com\",\n  \"password\": \"Pass@1234\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11598,6 +11722,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "// A blank reason is refused before anything else, in either mode.",
                   "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
                 ]
               }
@@ -11641,8 +11766,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"rejected\", () => pm.expect(pm.response.json().status).to.eql(\"REJECTED\"));"
+                  "const auto = pm.collectionVariables.get(\"onbAutoApprove\") === \"true\";",
+                  "if (auto) {",
+                  "    pm.test(\"already approved: status is 409\", () => pm.response.to.have.status(409));",
+                  "} else {",
+                  "    pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "    pm.test(\"rejected\", () => pm.expect(pm.response.json().status).to.eql(\"REJECTED\"));",
+                  "}"
                 ]
               }
             }
@@ -11665,7 +11795,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"reason shown\", () => pm.expect(pm.response.json().reason).to.eql(\"Could not reach you on this number\"));"
+                  "const auto = pm.collectionVariables.get(\"onbAutoApprove\") === \"true\";",
+                  "if (auto) pm.test(\"approved at once\", () => pm.expect(pm.response.json().status).to.eql(\"APPROVED\"));",
+                  "else pm.test(\"reason shown\", () => pm.expect(pm.response.json().reason).to.eql(\"Could not reach you on this number\"));"
                 ]
               }
             }
@@ -24316,7 +24448,655 @@
       ]
     },
     {
-      "name": "28. Cleanup (optional, destructive)",
+      "name": "28. Locations & module catalog",
+      "description": "Public reference lists for address forms (V50: India's 36 states and union territories and their main cities) and the module catalog (V52): the list (signed in, public), the super admin editing modules, choosing which plans include a paid module, and a paid module made core leaving its plans. Uses one fixed test module, POSTMAN_TEST (created on the first run, reused after; there is no module delete), which ends every run core and not started. Plan from folder 22 ({{subPlanId}}).",
+      "item": [
+        {
+          "name": "States and union territories (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"36 of them\", () => pm.expect(s.length).to.eql(36));",
+                  "pm.test(\"Maharashtra is MH, Delhi a union territory\", () => {",
+                  "    pm.expect(s.find(x => x.code === \"MH\").name).to.eql(\"Maharashtra\");",
+                  "    pm.expect(s.find(x => x.code === \"DL\").unionTerritory).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/locations/states",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "locations",
+                "states"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Main cities of a state (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Pune and Mumbai, any case of the code\", () => pm.expect(pm.response.json()).to.include.members([\"Pune\", \"Mumbai\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/locations/cities?state=mh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "locations",
+                "cities"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "mh"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cities of an unknown state: none",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"empty\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/locations/cities?state=ZZ",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "locations",
+                "cities"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "ZZ"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "The module list (public, for the landing page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json();",
+                  "const maintenance = m.find(x => x.code === \"MAINTENANCE\");",
+                  "pm.test(\"paid modules marked, nothing internal\", () => {",
+                  "    pm.expect(maintenance.paid).to.eql(true);",
+                  "    pm.expect(maintenance.categoryLabel).to.eql(\"Money\");",
+                  "    pm.expect(maintenance.permissionPrefix).to.eql(null); // the platform's detail, not shown here",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "modules"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "The module list (Super Admin, with prefixes)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"at least the 37 seeded modules\", () => pm.expect(m.length).to.be.at.least(37));",
+                  "pm.test(\"the prefix the plan check uses\", () => pm.expect(m.find(x => x.code === \"POLICIES\").permissionPrefix).to.eql(\"POLICY\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "modules"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{superAdminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The module list needs a sign-in (expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "modules"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A secretary edits a module (expect 403 - platform only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/FACILITY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "FACILITY"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaryToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mine\",\n  \"category\": \"FACILITIES_OPERATIONS\",\n  \"status\": \"NOT_STARTED\",\n  \"paid\": false,\n  \"permissionPrefix\": null,\n  \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n  \"sortOrder\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "A paid module without a permission prefix (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/FACILITY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "FACILITY"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Facilities & amenities\",\n  \"category\": \"FACILITIES_OPERATIONS\",\n  \"status\": \"NOT_STARTED\",\n  \"paid\": true,\n  \"permissionPrefix\": null,\n  \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n  \"sortOrder\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "A paid module with another module's prefix (expect 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/FACILITY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "FACILITY"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Facilities & amenities\",\n  \"category\": \"FACILITIES_OPERATIONS\",\n  \"status\": \"NOT_STARTED\",\n  \"paid\": true,\n  \"permissionPrefix\": \"PARKING\",\n  \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n  \"sortOrder\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Super Admin adds the test module (201, or 409 once it exists)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"added, or already there from an earlier run\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"number\": 990,\n  \"code\": \"POSTMAN_TEST\",\n  \"module\": {\n    \"name\": \"Postman test module\",\n    \"category\": \"FACILITIES_OPERATIONS\",\n    \"status\": \"NOT_STARTED\",\n    \"paid\": false,\n    \"permissionPrefix\": null,\n    \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n    \"sortOrder\": 999\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Make the test module paid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"paid, with its prefix\", () => {",
+                  "    pm.expect(j.paid).to.eql(true);",
+                  "    pm.expect(j.permissionPrefix).to.eql(\"POSTMAN_TEST\");",
+                  "    pm.expect(j.categoryLabel).to.eql(\"Facilities & operations\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/POSTMAN_TEST",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "POSTMAN_TEST"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman test module\",\n  \"category\": \"FACILITIES_OPERATIONS\",\n  \"status\": \"BUILT\",\n  \"paid\": true,\n  \"permissionPrefix\": \"POSTMAN_TEST\",\n  \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n  \"sortOrder\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Choose the plans that include it",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The plan from folder 22; the body needs a number, not the quoted variable.",
+                  "pm.request.body.raw = JSON.stringify({ planIds: [Number(pm.collectionVariables.get(\"subPlanId\"))] });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().find(p => p.id === Number(pm.collectionVariables.get(\"subPlanId\")));",
+                  "pm.test(\"the plan lists it\", () => pm.expect(plan.modules).to.include(\"POSTMAN_TEST\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/POSTMAN_TEST/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "POSTMAN_TEST",
+                "plans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planIds\": [\n    \"{{subPlanId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "A core module in a plan (expect 400 - every plan has it)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/VISITOR/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "VISITOR",
+                "plans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Make the test module core again (leaves every plan)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"core again\", () => pm.expect(pm.response.json().paid).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/modules/POSTMAN_TEST",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "modules",
+                "POSTMAN_TEST"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman test module\",\n  \"category\": \"FACILITIES_OPERATIONS\",\n  \"status\": \"NOT_STARTED\",\n  \"paid\": false,\n  \"permissionPrefix\": null,\n  \"description\": \"Created by the Postman collection; left core and not started at the end of each run.\",\n  \"sortOrder\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "The plan no longer lists it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().find(p => p.id === Number(pm.collectionVariables.get(\"subPlanId\")));",
+                  "pm.test(\"gone from the plan\", () => pm.expect(plan.modules).to.not.include(\"POSTMAN_TEST\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plans"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "29. Cleanup (optional, destructive)",
       "description": "Removes everything the run created: visitor, flat, wing, the three test users, the society and the complex. Society, complex and user deletes are super-admin only and are refused (409) while history references the record.",
       "item": [
         {
@@ -24435,7 +25215,7 @@
           ]
         },
         {
-          "name": "Delete the test resident",
+          "name": "Delete the test resident (409 once they have visitor, notice or complaint history)",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -24447,7 +25227,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                  "// Residents with history are deactivated instead of deleted.",
+                  "pm.test(\"deleted, or refused because of history\", () => pm.expect(pm.response.code).to.be.oneOf([204, 409]));"
                 ]
               }
             }

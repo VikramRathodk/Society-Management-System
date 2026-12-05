@@ -1,95 +1,300 @@
-# Improvement Backlog
+| ✅ | Small head fixes| ✅ | Structured data| ✅ | Canonical and noindex| ✅ | Landing title and description| ✅ | Real `sitemap.xml`| ✅ | Real `robots.txt`# Pending Work
 
-What to improve in the modules we already have, **in priority order**. New modules wait for phase 3
-(listed at the end). Gaps come from [FEATURES.md](FEATURES.md) and the [module docs](modules/); update
-this list when an item is done or the order changes.
+Everything still to do, in priority order: launch readiness first, then billing, quality, gaps in the
+modules we have, and the modules not built yet (each with its proposed features and sub-features).
+Module numbers and categories are those in [MODULES.md](MODULES.md); what is already built, feature by
+feature, is in [FEATURES.md](FEATURES.md). Tick items here as they are done and move them to **Done**.
 
-Updated 2026-11-25.
+Updated 2026-12-02.
 
-## 1. Run every test and fix what fails — next
+**Who:** 🧑 you (server, accounts, decisions, content) · 🤖 code work · **Priority:** 🔴 before launch ·
+🟠 first weeks · 🟡 later
 
-Master holds code that has never been run together: online payments (module 16) and the dashboard and
-stats (module 28, never compiled).
+---
 
-- Full backend suite (`gradlew test`); not run since parking PK2 (low memory).
-- Web tests and build.
-- The whole Postman collection with newman (backend on port 8081), including folder 27 Dashboard & stats.
-- Fix every compile error and failure before building anything new on top.
+## 1. Launch readiness
 
-## 2. Browser walkthrough
+### 🔴 Before real societies use it
 
-Never clicked through in the running app:
+| | Task | Who |
+|---|---|---|
+| ☐ | Push both masters (module catalog: backend `4b758ea`, web `faac8ad`); this also fixes master's failing `ModuleDependencyTest` | 🧑 |
+| ☐ | Run the full backend suite with the local backend stopped (it locks the local DB); fix what fails | 🤖 |
+| ☐ | Database backups: `deploy/backup.sh` runs nightly by cron, copies leave the server, **one restore tried** | 🧑 |
+| ☐ | Privacy and terms pages: fill every [placeholder], add a grievance contact (DPDP Act 2023) | 🧑 |
+| ☐ | Email: set SMTP in the server's `.env` (mail mode `log` sends nothing: invitations, receipts, reminders) | 🧑 |
+| ☐ | Secrets and server: strong JWT secret and DB password; Oracle firewall only 22/80/443; SSH key login only | 🧑 |
+| ☐ | Super admin: new password in a password manager, and a second super admin | 🧑 |
+| ☐ | End-to-end check on the live site: register → wings and flats → invite a resident → guard logs a visitor → resident approves → bill → pay (test mode) → notice | 🧑🤖 |
 
-- Staff: registry, verification, gate check-in/out, attendance.
-- Parking: slots, allotment and waitlist, vehicles, visitor parking, violations.
-- Online payments: linked-account setup, paying dues, refunds, platform lists.
-- Stats page and the committee dashboard charts, in light and dark mode; the dashboard as committee,
-  resident and guard.
+### 🟠 First weeks
 
-## 3. Small gaps
+| | Task | Who |
+|---|---|---|
+| ☐ | Uptime and error alerts: UptimeRobot on `/actuator/health`, error tracking (e.g. Sentry) | 🧑🤖 |
+| ☐ | Push notifications: Firebase keys on the server, one test push to a phone | 🧑 |
+| ☐ | Own domain instead of duckdns: Caddy host, `WEB_BASE_URL`, `og:url` / `og:image` | 🧑🤖 |
+| ☐ | Oracle cost: the E5.Flex shape is not free tier; check the bill or move shape | 🧑 |
+| ☐ | Password recovery process until OTP exists: committee resets residents, platform resets secretaries | 🧑 |
+| ☐ | Watch self-signup (instant, 5 per network per hour); `SELF_SIGNUP_AUTO_APPROVE=false` if spam appears | 🧑 |
+| ☐ | Brand name decision, before anything is printed | 🧑 |
 
-| Item | Module |
+---
+
+## 2. Plans and billing — planned for Sat 2026-12-05
+
+Today `BILLING_ENABLED=false`: no society has a subscription, so every society gets every module free.
+With it on, a society over the Free plan's 15 flats would be put on a paid plan at go-live and invoiced
+without choosing one.
+
+| | Feature | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ☐ | **Plan choice at go-live** | Plans priced for the society's own flat count in the setup wizard's last step · recommended one first · Free only when it fits · nothing billed without a choice · the choice recorded as a subscription event | 🤖 | 🔴 |
+| ☐ | **Self-serve upgrade** | "Upgrade" on the Subscription page switches at once · pro-rated invoice paid by Razorpay · downgrades from the next period · email to the platform | 🤖 | 🔴 |
+| ☐ | **Free trial** (optional) | N days of the chosen paid plan, then the first invoice · reminder before it ends (trials were removed in V46) | 🤖 | 🟠 |
+| ☐ | **Per-flat pricing** | Free up to 20 flats · Essential ₹9/flat (min ₹299) adds maintenance + online payments · Complete ₹15 (min ₹599) adds accounts, policies, parking · Premium ₹22 (min ₹999) everything · set in Billing → Plans (min = price, included = min ÷ rate, extra = rate, yearly = ×10) · check competitors first | 🧑 | 🔴 |
+| ☐ | **Card wording** | Lead with "₹15 / flat a month, minimum ₹599" instead of included-plus-extra flats | 🤖 | 🟠 |
+| ☐ | **Plan descriptions** | Basic says "with online payment" but doesn't include it; fix in Billing → Plans | 🧑 | 🔴 |
+| ☐ | **Switch billing on** | GSTIN, legal name, address, live Razorpay keys (`RAZORPAY_MODE=live`), then `BILLING_ENABLED=true` | 🧑 | 🔴 |
+| ☐ | **Honest "Start free"** | "Free up to 20 flats · larger societies choose a plan when they go live" on the landing page | 🤖 | 🔴 |
+| ☐ | **Drop the old `plan.modules` column** | A migration once the module catalog has run live for a while | 🤖 | 🟡 |
+
+---
+
+## 3. Onboarding flow fixes
+
+Found 2026-12-02 reviewing the sign-up → setup → go-live flow. Self-signup is instant (auto-approve) and
+nothing about the applicant is checked yet.
+
+**Quick safeguard until OTP exists:** set `SELF_SIGNUP_AUTO_APPROVE=false` on the server, so each
+registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 for now).
+
+| | # | Flaw | Fix | Who | Pri |
+|---|---|---|---|---|---|
+| ☐ | 1 | Anyone becomes a society's Secretary at once: no phone or email check, no proof they are on the committee; a stranger can register a real society and send official-looking invitations | Phone OTP before the society is created (needs module 37) · "Unverified" badge on self-signed-up societies until confirmed · a "claim this society" route for the real committee | 🤖🧑 | 🔴 |
+| ☐ | 2 | The same society can be registered twice by different people (society names aren't unique; nothing compares name, city and PIN) | Warn on a close name match in the same city; send likely duplicates to the platform for review instead of creating them | 🤖 | 🔴 |
+| ☐ | 3 | Any signed-in account (a guard, a resident) can create societies without limit and becomes Secretary of each; the limit is per network, not per person | A limit per account (e.g. one unverified society at a time); registrations from existing accounts go to manual approval | 🤖 | 🔴 |
+| ☐ | 4 | Residents may never get their invitations: go-live "sends" them, but SMS/WhatsApp isn't built and email is off (`log` mode); the secretary must hand out links or QR cards and the wizard doesn't say so | A "Share invitations" step at go-live (WhatsApp share link per flat, printable QR sheet) · switch email on · SMS later (module 37) | 🤖🧑 | 🟠 |
+| ☐ | 5 | A society can go live empty: go-live only needs the profile, so zero flats and residents is allowed | Require wings/flats before go-live, or confirm "Go live without residents?" with a warning | 🤖 | 🟠 |
+| ☐ | 6 | With billing on, a society can get stuck: no flat limit during setup; one that goes live small lands on Free, then adding flats past 15 is refused and an upgrade is only a request to the platform (a larger one gets a paid plan it never chose) | Plan choice at go-live and self-serve upgrade (section 2) · warn during setup when the flat count passes the Free limit | 🤖 | 🟠 |
+| ☐ | 7 | A mistyped mobile number or forgotten password locks the secretary out: no OTP, no "forgot password" | OTP at sign-up (as 1) · until then a "confirm mobile number" field and a support contact on the success screen | 🤖 | 🟠 |
+| ☐ | 8 | Societies abandoned in setup pile up: no reminders, no tidy-up | Reminders after 2 and 7 days · a "stuck in setup" list for the platform · archive after ~60 days without going live | 🤖 | 🟠 |
+| ☐ | 9 | "Check status" is a main tab on the register page though instant approval makes it mostly pointless | Show it only when auto-approve is off, or as a small link | 🤖 | 🟡 |
+| ☐ | 10 | Auto-approve is a server setting: switching it off during a spam wave needs a redeploy | A toggle in the super admin's screens (small platform settings table) | 🤖 | 🟡 |
+| ☐ | 11 | 5 registrations per network per hour may block real users behind mobile carriers' shared addresses (CGNAT); the real client address is read correctly behind the proxy | Limit per verified phone once OTP exists; keep a looser per-address limit | 🤖 | 🟡 |
+| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | A confirmation email once SMTP is set | 🤖 | 🟡 |
+
+---
+
+## 4. Quality
+
+### 🔴 Run everything
+
+- [ ] Full backend suite (`gradlew test`), with the local backend stopped.
+- [ ] Web tests and production build (last run: 272 passing).
+- [x] The whole Postman collection with newman (backend on port 8081): 668 requests, 1,058 checks, 0 failures (2026-12-02).
+
+### 🟠 Browser walkthrough (never clicked through in the running app)
+
+- [ ] **Staff:** registry, verification, gate check-in/out, attendance.
+- [ ] **Parking:** slots, allotment and waitlist, vehicles, visitor parking, violations.
+- [ ] **Online payments:** linked-account setup, paying dues, refunds, platform lists.
+- [ ] **Stats and dashboards:** committee charts in light and dark mode; dashboard as committee, resident, guard.
+- [ ] **Modules page** (Platform → Modules): filters, edit, add, choose plans.
+- [ ] **Pricing cards:** the new "Includes" list on the live landing page.
+- [ ] **App screens after the navy colour change** (only landing, login and register were checked).
+
+### 🟡 Thin tests
+
+- [ ] Backend: auth has 3 tests, notifications 4.
+- [ ] Web specs: none for notices, payments, subscription, profile, auth, stats; 1–2 for maintenance, finance, parking, staff, policies, governance.
+- [ ] E2E (Playwright) missing for staff, parking, online payments, policies, governance, subscription, invitations, structure, stats.
+
+---
+
+## 5. Gaps in the modules we have
+
+| | Module | Feature | Sub-features | Pri |
+|---|---|---|---|---|
+| ☐ | 2 Auth | Forgot password | OTP to the registered phone · reset link by email · rate limit · needs module 37 (messaging) | 🔴 |
+| ☐ | 2 Auth | Sign out everywhere | Old tokens stop working after a password change (token version per user) | 🟠 |
+| ☐ | 2 Auth | 2-step sign-in for the platform | OTP or authenticator for super admin and committee | 🟠 |
+| ☐ | 3 User / 27 Notifications | Several devices per user | Keep every device's push token, not only the last one | 🟠 |
+| ☐ | 5–6 Society | Clearing a flat's area | `PATCH /api/flats/{id}` treats a missing `areaSqft` as "keep" | 🟡 |
+| ☐ | 7 Onboarding / 15 Finance | Excel import | Residents and bank statements from .xlsx (CSV only today) | 🟠 |
+| ☐ | 7 Onboarding | Opening dues import | Past dues and ledger balances from the old system, so switching is easy | 🟠 |
+| ☐ | 8 Invitations | Sending | By SMS / WhatsApp (needs 37) · a society-wide join QR | 🟠 |
+| ☐ | 10 Visitors | Pre-approved guests | Invite code / daily pass from the resident · frequent visitors · check whether partly there | 🟠 |
+| ☐ | 13 Complaints | Assignment | Assign to staff or a vendor (`COMPLAINT.RESOLUTION.ASSIGN`) · needs 12 / 20 | 🟡 |
+| ☐ | 14 Maintenance | Receipt numbers | Financial-year prefix as a society setting | 🟡 |
+| ☐ | 16 Online payments | Partial refunds | Refund part of a payment (whole refunds only today) | 🟡 |
+| ☐ | 28 Reporting | Tests | Dashboard and stats merged but never tested | 🟠 |
+| ☐ | 31 Platform admin | Support inbox | A society raises a ticket to the platform from the app | 🟡 |
+| ☐ | Web (all) | Phone layouts | Staff, parking, online payments, subscription, users, invitations, notices have no phone rules; gate screens first | 🟠 |
+| ☐ | Web (all) | Accessibility | Keyboard use, contrast, screen-reader labels | 🟡 |
+| ☐ | Web (all) | Languages | Hindi / Marathi (the landing fonts already support Devanagari) — a product decision | 🟡 |
+
+### Growth (landing page)
+
+| | Task | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ☐ | Analytics | GA4 + cookie consent banner · events on Start free, WhatsApp, call · needs the Measurement ID | 🧑🤖 | 🟠 |
+| ☐ | Callback form | Name, phone, society, flats · stored in the backend · listed for the platform | 🤖 | 🟠 |
+| ☐ | Proof | Real screenshots (sample data) · one customer quote with society, city, flats | 🧑 | 🟠 |
+| ☐ | Search engines | See **SEO plan** below | 🧑🤖 | 🟠 |
+| ☐ | Speed | Initial bundle 731 kB (budget 500) · hero video 3.7 MB on computers | 🤖 | 🟡 |
+| ☐ | Hero video | LODHA branding visible on two towers; replace the clip if it matters | 🧑 | 🟡 |
+
+### SEO plan
+
+Started 2026-12-05 (web repo, uncommitted): robots.txt and sitemap.xml served by Caddy from `DOMAIN`, an
+X-Robots-Tag noindex header and a noindex meta tag on every app page, per-page titles, descriptions and
+canonical links (`AppTitleStrategy`, route `data.seo`), `en-IN`, icons and manifest, `SoftwareApplication`
+and `FAQPage` structured data. Still to do: the domain move (then the URLs in `src/index.html`), the
+items below that are not ticked, and checking Google's Rich Results Test after deploying.
+
+Checked 2026-12-02 on the live site: social preview tags, page titles and favicon are in place; nothing else.
+`robots.txt` and `sitemap.xml` answer with the app's HTML page (the SPA fallback), so search engines get no
+rules and no sitemap. Do it **after the move to the own domain**: rankings belong to the address.
+
+| | Task | Detail | Who | Pri |
+|---|---|---|---|---|
+| ☐ | Own domain first | Rankings built on sahvasa.duckdns.org are lost when the address changes | 🧑 | 🔴 |
+| ☐ | Real `robots.txt` | In `public/`: allow the public pages; disallow `/dashboard`, `/invite`, `/login` and the other app routes; `Sitemap:` line | 🤖 | 🔴 |
+| ☐ | Real `sitemap.xml` | In `public/`: `/`, `/register-society`, `/privacy`, `/terms`, with the domain | 🤖 | 🔴 |
+| ☐ | Landing title and description | e.g. "Sahvasa – Housing Society Management Software in India | Start Free"; ~150-character description naming visitors, maintenance, accounts, AGMs (`src/index.html`) | 🤖 | 🔴 |
+| ☐ | Canonical and noindex | `<link rel="canonical">` on public pages; `noindex` on every signed-in page (via `AppTitleStrategy` or an `X-Robots-Tag` header in Caddy) | 🤖 | 🔴 |
+| ☐ | Structured data | JSON-LD `SoftwareApplication` (India, price from ₹0, category) and `FAQPage` from the landing FAQ | 🤖 | 🔴 |
+| ☐ | Small head fixes | `lang="en-IN"`, Apple touch icon, web manifest | 🤖 | 🟠 |
+| ☐ | Pre-render public pages | Build-time prerender of `/`, `/register-society`, `/privacy`, `/terms` (Angular `outputMode`); guard browser-only code (video, theme, Firebase) | 🤖 | 🟠 |
+| ☐ | Real 404s | Unknown addresses answer 404 from Caddy instead of the app page with 200 (soft 404s) | 🤖 | 🟠 |
+| ☐ | Speed | Preload the hero poster, trim the 731 kB initial bundle (Core Web Vitals count for ranking) | 🤖 | 🟠 |
+| ☐ | Search consoles | Google Search Console and Bing Webmaster Tools: verify the domain, submit the sitemap, watch indexing | 🧑 | 🔴 |
+| ☐ | Listings | Google Business Profile (optional); software directories (G2, Capterra India, Indian SaaS lists) | 🧑 | 🟡 |
+| ☐ | Content | Pages per city ("Society management software in Pune") and per feature (maintenance billing, visitor management) | 🧑🤖 | 🟡 |
+
+---
+
+## 6. Modules not built yet
+
+Each with the features and sub-features proposed for it; numbers match [MODULES.md](MODULES.md) and the
+`app_module` table. In priority order.
+
+### 🔴/🟠 Next
+
+**37 SMS & WhatsApp messaging** (Foundation) — unblocks forgot password and invitations.
+| Feature | Sub-features |
 |---|---|
-| Allow clearing a flat's area (`PATCH /api/flats/{id}` treats a missing `areaSqft` as "keep") | Society |
-| Financial-year prefix for receipt numbers, as a society setting | Maintenance |
+| Provider | One SMS/WhatsApp provider behind an interface · templates (DLT registration in India) · delivery status |
+| OTP | Send and verify · expiry and retry limits · used by sign-in and forgot password |
+| Messages | Visitor approval links · invitation links · dues reminders · per-society on/off and monthly cap |
 
-## 4. UI (web)
-
-In place: Angular Material with the modernised theme, light/dark mode (follows the OS, can be pinned),
-loading and empty states on most screens, `aria-*` labels, sidebar grouped by category, 12 Playwright e2e
-specs (auth, complaints, finance, maintenance, notices, onboarding, passwords, permissions,
-reconciliation, visitors, layout, screens).
-
-- **Phone layouts:** only 18 style files have responsive rules for 63 feature screens; staff, parking,
-  online payments, subscription, users, invitations and notices have none. Check every screen at phone
-  width, gate screens first (guards use phones).
-- **E2E tests** missing for staff, parking, online payments, policies, governance, subscription,
-  invitations, structure, stats.
-- **Accessibility check:** keyboard use, contrast, screen-reader labels.
-- **Languages:** English only; decide whether Hindi/Marathi are needed (a product decision).
-
-## 5. Medium gaps
-
-| Item | Module |
+**18 Facilities & amenities** (Facilities & operations) — top resident request.
+| Feature | Sub-features |
 |---|---|
-| Push to more than one device per user (today the last registered token wins) | User / Notifications |
-| Sign out everywhere; old tokens stop working after a password change (stateless JWT today) | Auth |
-| Partial refunds of online payments (whole refunds only today) | Online payments |
-| Excel import for residents and bank statements (CSV only today) | Onboarding / Finance |
+| Amenities | Clubhouse, gym, hall, court · capacity · open hours · rules and photos |
+| Booking | Slots by the hour or day · approval when required · cancellation window · waitlist |
+| Charges | Free or charged · deposit · charge added to the maintenance bill or paid online |
+| Calendar | Society calendar of bookings · push reminders |
 
-## 6. Waiting on a decision or a provider
-
-| Item | Needs |
+**33 Parcels & deliveries** (Gate & security) — daily use, builds on visitors.
+| Feature | Sub-features |
 |---|---|
-| Forgot password (self-service reset) | The OTP / identity-proof decision |
-| SMS / WhatsApp delivery of invitations and resident links | An SMS/WhatsApp provider |
+| Logging | Guard logs a parcel with a photo and courier · push to the flat |
+| Collection | Resident collects with a code · who collected and when · reminders for uncollected parcels |
+| Instructions | "Leave at gate" / "Send up" per flat · history and CSV |
 
-## 7. Thin tests
+**34 Polls & surveys** (Community) — small, reuses governance voting.
+| Feature | Sub-features |
+|---|---|
+| Polls | Question with options · one vote per flat or per person · open and close dates · anonymous or named |
+| Results | Live or after closing · export · posted to the notice board |
 
-- Backend: auth has 3 tests, notifications 4.
-- Web specs: none for notices, payments, subscription, profile, auth, stats; 1–2 for maintenance,
-  finance, parking, staff, policies, governance.
+### 🟡 Later
+
+**25 Documents** (Community)
+| Feature | Sub-features |
+|---|---|
+| Library | Folders (bye-laws, minutes, NOCs, receipts) · upload with versions · who can see each folder |
+| Requests | NOC request from a resident · committee issues it as a PDF |
+
+**21 Incidents & emergencies** (Gate & security)
+| Feature | Sub-features |
+|---|---|
+| SOS | Panic button for residents · alert to guard and committee · location (flat) |
+| Incident log | Guard records incidents with photos · follow-up and closure · emergency contacts list |
+
+**35 Statutory registers** (Society setup) — for Maharashtra co-operative housing societies.
+| Feature | Sub-features |
+|---|---|
+| Members | I-Form member register · J-Register · admission and cessation |
+| Shares | Share certificates · transfers · nominations |
+| Output | Print-ready registers · history of changes |
+
+**36 Utility metering** (Money)
+| Feature | Sub-features |
+|---|---|
+| Meters | Water and electricity meters per flat · readings by staff or residents with a photo |
+| Billing | Rate slabs · consumption charge on the maintenance bill · common-area meters |
+
+**12 Vendors + 20 Work orders** (Facilities & operations) — build together.
+| Feature | Sub-features |
+|---|---|
+| Vendors | Directory · contracts and AMC dates · ratings |
+| Work orders | From a complaint or planned · assign to staff or vendor · status and photos · cost posted to finance |
+
+**19 Assets** (Facilities & operations)
+| Feature | Sub-features |
+|---|---|
+| Register | Lifts, pumps, DG sets, CCTV · purchase and warranty · location |
+| Service | AMC and service due dates · reminders · service history (links to work orders) |
+
+**9 Residents & membership** (partly built)
+| Feature | Sub-features |
+|---|---|
+| Move-in / move-out | Request and approval · dues clearance before move-out · history per flat |
+| Tenancy | Tenant agreements and dates · police verification document · owner contact |
+
+**27 Notifications** (partly built)
+| Feature | Sub-features |
+|---|---|
+| Inbox | In-app list of every notification · read / unread · history |
+| Preferences | Per person: which notifications, push or email |
+
+**29 Audit log** (partly built)
+| Feature | Sub-features |
+|---|---|
+| Global log | Who changed what, across modules (`AUDIT_LOG.VIEW`) · filters · CSV |
+
+**32 Integrations** — only if integrations become configurable per society.
+
+**23 Chat** — left out on purpose; WhatsApp groups do this.
+
+### Not a module
+
+- [ ] **Mobile app** (residents and guards) — the planned next phase; gate approvals and push work best in an app.
+
+---
 
 ## On hold
 
 - Finance V1.1: financial-year closing, recurring expense templates, cheque lifecycle, petty cash,
   financial reminders, multiple voucher attachments. Later: GST/TDS, FD register, budgets, fixed assets
   (see [finance-upgrades](modules/finance-upgrades.md)).
-
-## Phase 3 (not built, on hold)
-
-Vendor (12), Facility & Amenities (18), Asset (19), Work Order (20), Incident & Emergency (21),
-Communication/chat (23), Document Management (25), Integration Management (32). Also the partly built
-areas: resident membership workflow (9), notification inbox and preferences (27), global audit log (29).
+- Staff: payroll, leave, advances (decided: later).
+- Governance: elections (decided: later).
 
 ## Done
 
-- 2026-11-25: Landing page rebuilt for conversion (web `feature/landing-refresh`): 10 sections down to 6
-  (outcome hero with one action, before/after, three differentiators with live miniatures, everything
-  included at a glance, pricing with a button per plan, five objection FAQs), "Start free" only when a
-  free plan exists, a sticky action bar on phones, a section menu and Log in kept on phones, a skip link,
-  headings clear of the sticky header, 44px tap targets, paid plans now list parking and online
-  payments. A proof section (quote, figures) stays hidden until real ones are filled in `LANDING.proof`.
-- 2026-11-25: Dashboard counts and Stats graphs (module 28; [dashboard](modules/dashboard.md)), merged,
-  not tested yet (see 1).
+- 2026-12-02: Postman collection updated (registration needs state and email; folder 19 follows either
+  approval mode; new folder 28 Locations & module catalog; cleanup is now 29) and run in full with newman.
+  It found a live bug, fixed (uncommitted): the platform's registrations list and a single registration
+  answered 500 once a registration had a reviewer (lazy reviewer read after the transaction).
+- 2026-12-02: Module catalog (`app_module`, plans linked by `plan_module`, V52); super admin Modules page;
+  pricing cards list each plan's modules; sidebar and docs regrouped into 8 categories. Merged locally,
+  not pushed.
+- 2026-12-01: Instant society sign-up (auto-approve, V51), India's states and main cities (V50), two-step
+  register page, login and register redesigned; deployed.
+- 2026-11-29: Landing page redesign (Society Navy palette, Mumbai hero video, pricing, FAQ), deployed.
+- 2026-11-25: Dashboard counts and Stats graphs (module 28), merged, not tested yet (see 4).
 - 2026-11-24: Module categories in the web sidebar and the docs.
