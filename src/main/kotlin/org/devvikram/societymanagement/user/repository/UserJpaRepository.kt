@@ -9,6 +9,13 @@ import org.springframework.data.repository.query.Param
 interface UserJpaRepository : JpaRepository<User, Long> {
     fun findByPhone(phone: String): User?
 
+    // Another account that has already confirmed this address (case-insensitive).
+    @Query(
+        "select count(u) > 0 from User u where lower(u.email) = lower(:email) and u.emailVerifiedAt is not null " +
+            "and u.id <> :userId"
+    )
+    fun confirmedBySomeoneElse(@Param("email") email: String, @Param("userId") userId: Long): Boolean
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update User u set u.fcmToken = null where u.fcmToken in :tokens")
     fun clearFcmTokens(@Param("tokens") tokens: Collection<String>): Int

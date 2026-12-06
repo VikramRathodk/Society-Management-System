@@ -6,6 +6,7 @@ import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.authorization.RequiresPermission
 import org.devvikram.societymanagement.user.dto.AccessResponse
 import org.devvikram.societymanagement.user.dto.AssignRoleRequest
+import org.devvikram.societymanagement.user.dto.ChangeEmailRequest
 import org.devvikram.societymanagement.user.dto.ChangePasswordRequest
 import org.devvikram.societymanagement.user.dto.CreateUserRequest
 import org.devvikram.societymanagement.user.dto.MeResponse
@@ -15,6 +16,7 @@ import org.devvikram.societymanagement.user.dto.UpdateProfileRequest
 import org.devvikram.societymanagement.user.dto.UserResponse
 import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.CreateUserCommand
+import org.devvikram.societymanagement.user.service.EmailConfirmationService
 import org.devvikram.societymanagement.user.service.UpdateProfileCommand
 import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.http.HttpStatus
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -37,12 +40,41 @@ import org.springframework.web.bind.annotation.RestController
 class UserController(
     private val userService: UserService,
     private val accessService: AccessService,
+    private val emailConfirmations: EmailConfirmationService,
 ) {
 
     @GetMapping("/me")
     fun me(): MeResponse {
         val access = accessService.current()
-        return MeResponse(user = response(userService.getById(access.userId)), access = AccessResponse.from(access))
+        return MeResponse(user = own(access.userId), access = AccessResponse.from(access))
+    }
+
+    // A new email for one's own account. It must be confirmed through the link mailed to it; a confirmed
+    // address stays on the account until then.
+    @PutMapping("/me/email")
+    @RequiresPermission(Permissions.USER_PROFILE_UPDATE)
+    fun changeEmail(@Valid @RequestBody request: ChangeEmailRequest): UserResponse {
+        val userId = accessService.current().userId
+        emailConfirmations.changeEmail(userId, request.email)
+        return own(userId)
+    }
+
+    // Mails the confirmation link again (at most 3 links an hour).
+    @PostMapping("/me/email-confirmation")
+    @RequiresPermission(Permissions.USER_PROFILE_UPDATE)
+    fun resendConfirmation(): UserResponse {
+        val userId = accessService.current().userId
+        emailConfirmations.resend(userId)
+        return own(userId)
+    }
+
+    // The platform marks someone's email confirmed, e.g. checked on a call, when the link can't be opened.
+    @PostMapping("/{id}/email-confirmation/confirmed")
+    @RequiresPermission(Permissions.USER_ACCOUNT_UPDATE)
+    fun markEmailConfirmed(@PathVariable id: Long): UserResponse {
+        accessService.current().requireOnPlatform(Permissions.USER_ACCOUNT_UPDATE)
+        emailConfirmations.markConfirmed(id)
+        return response(userService.getById(id))
     }
 
     @PostMapping
@@ -93,11 +125,13 @@ class UserController(
     fun updateProfile(@PathVariable id: Long, @RequestBody request: UpdateProfileRequest): UserResponse {
         val access = accessService.current()
         if (access.userId != id) requireCanManage(id, Permissions.USER_ACCOUNT_UPDATE, "You can only update your own profile")
-        val user = userService.updateProfile(
-            id,
-            UpdateProfileCommand(name = request.name, email = request.email, fcmToken = request.fcmToken),
-        )
-        return response(user)
+        val user = userService.updateProfile(id, UpdateProfileCommand(name = request.name, fcmToken = request.fcmToken))
+        // A different email goes through confirmation; blank removes it. The same address changes nothing.
+        val email = request.email?.trim()
+        if (email != null && !email.equals(user.email, ignoreCase = true)) {
+            if (email.isEmpty()) emailConfirmations.clearEmail(id) else emailConfirmations.changeEmail(id, email)
+        }
+        return if (access.userId == id) own(id) else response(userService.getById(id))
     }
 
     // Own account only, proven by the current password; same permission as editing one's own profile.
@@ -204,4 +238,8 @@ class UserController(
     }
 
     private fun response(user: User) = UserResponse.from(user, userService.getRoles(user.id!!))
+
+    // One's own account, with an email change still waiting for confirmation.
+    private fun own(userId: Long) =
+        UserResponse.from(userService.getById(userId), userService.getRoles(userId), emailConfirmations.status(userId).pendingEmail)
 }

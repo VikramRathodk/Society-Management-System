@@ -11,6 +11,7 @@ import org.devvikram.societymanagement.society.service.SocietyProfileCommand
 import org.devvikram.societymanagement.society.service.SocietyService
 import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.service.AssignRoleCommand
+import org.devvikram.societymanagement.user.service.EmailConfirmationService
 import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationEventPublisher
@@ -45,6 +46,7 @@ class SocietyApplicationService(
     private val repository: SocietyApplicationRepository,
     private val societyService: SocietyService,
     private val userService: UserService,
+    private val emailConfirmations: EmailConfirmationService,
     private val clock: Clock,
     private val events: ApplicationEventPublisher,
     @Value("\${app.onboarding.self-signup-enabled:true}") val selfSignupEnabled: Boolean,
@@ -99,14 +101,16 @@ class SocietyApplicationService(
         )
         // Nobody reviews an automatic approval, so reviewedBy stays empty.
         return if (autoApprove) {
-            createSocietyFor(application, reviewer = null, now).also { mail(it, OnboardingMailKind.WELCOME) }
+            createSocietyFor(application, reviewer = null, now).let { (saved, confirmUrl) ->
+                saved.also { mail(it, OnboardingMailKind.WELCOME, confirmUrl) }
+            }
         } else {
             application.also { mail(it, OnboardingMailKind.RECEIVED) }
         }
     }
 
     // Sent once the transaction commits (OnboardingEmails).
-    private fun mail(application: SocietyApplication, kind: OnboardingMailKind) {
+    private fun mail(application: SocietyApplication, kind: OnboardingMailKind, confirmUrl: String? = null) {
         events.publishEvent(
             OnboardingMail(
                 kind = kind,
@@ -118,6 +122,7 @@ class SocietyApplicationService(
                 city = application.city,
                 societyId = application.society?.id,
                 reason = application.reason,
+                confirmUrl = confirmUrl,
             )
         )
     }
@@ -147,13 +152,14 @@ class SocietyApplicationService(
                     )
                 }
             }
-        return createSocietyFor(application, userService.getById(reviewerId), now)
-            .also { mail(it, OnboardingMailKind.APPROVED) }
+        val (saved, confirmUrl) = createSocietyFor(application, userService.getById(reviewerId), now)
+        return saved.also { mail(it, OnboardingMailKind.APPROVED, confirmUrl) }
     }
 
     // Approves: creates the society, the account (or adds the role to the applicant's own) and the
-    // SECRETARY role. `reviewer` is null when the registration was approved automatically.
-    private fun createSocietyFor(application: SocietyApplication, reviewer: User?, now: Instant): SocietyApplication {
+    // SECRETARY role. `reviewer` is null when the registration was approved automatically. Also returns the
+    // link that confirms the applicant's email, for the mail, unless it is already confirmed (or there is none).
+    private fun createSocietyFor(application: SocietyApplication, reviewer: User?, now: Instant): Pair<SocietyApplication, String?> {
         val society = societyService.createSociety(
             name = application.societyName,
             address = application.address,
@@ -172,13 +178,15 @@ class SocietyApplicationService(
                 requireNotNull(application.passwordHash), secretary,
             )
 
+        val confirmUrl = emailConfirmations.linkFor(user, application.applicantEmail)
+
         application.status = ApplicationStatus.APPROVED
         application.society = society
         application.applicantUser = user
         application.passwordHash = null
         application.reviewedAt = now
         application.reviewedBy = reviewer
-        return repository.save(application)
+        return repository.save(application) to confirmUrl
     }
 
     @Transactional

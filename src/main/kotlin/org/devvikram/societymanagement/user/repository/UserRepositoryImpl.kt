@@ -18,6 +18,9 @@ class UserRepositoryImpl(
 
     override fun findByPhone(phone: String): User? = userJpaRepository.findByPhone(phone)
 
+    override fun emailConfirmedBySomeoneElse(email: String, userId: Long): Boolean =
+        userJpaRepository.confirmedBySomeoneElse(email, userId)
+
     override fun count(): Long = userJpaRepository.count()
 
     override fun clearFcmTokens(tokens: Collection<String>, exceptUserId: Long?): Int = when {

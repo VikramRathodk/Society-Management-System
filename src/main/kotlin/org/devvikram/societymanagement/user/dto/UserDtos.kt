@@ -1,5 +1,6 @@
 package org.devvikram.societymanagement.user.dto
 
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.devvikram.societymanagement.authorization.Access
@@ -7,6 +8,7 @@ import org.devvikram.societymanagement.user.model.ResidentType
 import org.devvikram.societymanagement.user.model.User
 import org.devvikram.societymanagement.user.model.UserRole
 import org.devvikram.societymanagement.user.service.AssignRoleCommand
+import org.devvikram.societymanagement.user.service.EmailStatus
 
 // role is a role code (e.g. "RESIDENT", "SECRETARY", or any custom role a SUPER_ADMIN defined).
 data class CreateUserRequest(
@@ -43,6 +45,20 @@ data class ChangePasswordRequest(
     @field:NotBlank @field:Size(min = 8, max = 72) val newPassword: String,
 )
 
+data class ChangeEmailRequest(
+    @field:NotBlank @field:Email @field:Size(max = 255) val email: String,
+)
+
+data class ConfirmEmailRequest(
+    @field:NotBlank val token: String,
+)
+
+data class EmailStatusResponse(val email: String?, val confirmed: Boolean, val pendingEmail: String?) {
+    companion object {
+        fun from(status: EmailStatus) = EmailStatusResponse(status.email, status.confirmed, status.pendingEmail)
+    }
+}
+
 data class ResetPasswordRequest(
     @field:NotBlank @field:Size(min = 8, max = 72) val newPassword: String,
 )
@@ -75,15 +91,21 @@ data class UserResponse(
     val name: String,
     val phone: String,
     val email: String?,
+    // Whether the person has opened the link sent to their email.
+    val emailConfirmed: Boolean,
+    // A new address waiting for its link (a change of a confirmed email); only on the person's own account.
+    val pendingEmail: String?,
     val isActive: Boolean,
     val roles: List<RoleAssignmentResponse>,
 ) {
     companion object {
-        fun from(user: User, roles: List<UserRole>) = UserResponse(
+        fun from(user: User, roles: List<UserRole>, pendingEmail: String? = null) = UserResponse(
             id = user.id!!,
             name = user.name,
             phone = user.phone,
             email = user.email,
+            emailConfirmed = user.emailVerifiedAt != null,
+            pendingEmail = pendingEmail,
             isActive = user.isActive,
             roles = roles.map(RoleAssignmentResponse::from),
         )

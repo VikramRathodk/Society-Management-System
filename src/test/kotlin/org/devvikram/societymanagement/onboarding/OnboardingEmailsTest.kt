@@ -35,6 +35,16 @@ class OnboardingEmailsTest {
     }
 
     @Test
+    fun `an unconfirmed email gets a confirm button before the setup link`() {
+        emails.on(mail(OnboardingMailKind.WELCOME, societyId = 12).copy(confirmUrl = "https://sahvasa.test/confirm-email/abc"))
+        val sent = mailer.sent.single()
+        assertContains(sent.text, "Please confirm this email address within 7 days.")
+        assertContains(sent.text, "Confirm your email: https://sahvasa.test/confirm-email/abc")
+        val html = sent.html!!
+        assertTrue(html.indexOf("confirm-email/abc") < html.indexOf("societies/12/setup"), "Confirm comes first")
+    }
+
+    @Test
     fun `received, approved and rejected say what happens next`() {
         emails.on(mail(OnboardingMailKind.RECEIVED))
         emails.on(mail(OnboardingMailKind.APPROVED, societyId = 12))

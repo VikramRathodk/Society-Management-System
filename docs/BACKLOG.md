@@ -86,7 +86,74 @@ registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 
 | ☐ | 9 | "Check status" is a main tab on the register page though instant approval makes it mostly pointless | Show it only when auto-approve is off, or as a small link | 🤖 | 🟡 |
 | ☐ | 10 | Auto-approve is a server setting: switching it off during a spam wave needs a redeploy | A toggle in the super admin's screens (small platform settings table) | 🤖 | 🟡 |
 | ☐ | 11 | 5 registrations per network per hour may block real users behind mobile carriers' shared addresses (CGNAT); the real client address is read correctly behind the proxy | Limit per verified phone once OTP exists; keep a looser per-address limit | 🤖 | 🟡 |
-| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | A confirmation link in the welcome email once SMTP is set (the welcome email itself is done) | 🤖 | 🟡 |
+| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | See **Email confirmation** below (planned 2026-12-07) | 🤖 | 🟡 |
+
+### Email confirmation, forgot password, email login — planned for Mon 2026-12-07
+
+Decided 2026-12-06. Login stays **phone + password** for now; the email is confirmed so it can later be a
+second login and the way to reset a password. Pattern as Stripe/Shopify/Razorpay: the account is created at
+once, the email is confirmed afterwards, and **Go live** waits for it. No OTP yet: the mobile parts are built
+behind an interface that only logs, and switched on once an SMS provider is chosen.
+
+**A. Email confirmation (build first)**
+
+| | Feature | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ✅ | Stored confirmation | `users.email_verified_at`; `email_confirmation` table (user, email, token hash, expires in 7 days, used at); Flyway V53 | 🤖 | 🔴 |
+| ✅ | One confirmed email per account | Unique index on `lower(email)` where confirmed; confirming an address another account already confirmed is refused | 🤖 | 🔴 |
+| ✅ | Confirm link | In the welcome email (**Confirm your email**); public page `/confirm-email/<token>`: "Email confirmed" / "Link expired, send a new one"; works signed out | 🤖 | 🔴 |
+| ✅ | Resend | "Resend" in the banner (`POST /api/users/me/email-confirmation`), not yet on the profile page; at most 3 an hour per account; a new link cancels the old one | 🤖 | 🔴 |
+| ✅ | Change email | Banner "Change email" (`PUT /api/users/me/email`); a profile edit of the email goes the same way: the new address is pending until confirmed; the old confirmed one stays in use until then | 🤖 | 🟠 |
+| ✅ | Banner | Every page while setting up a society: "Confirm your email to go live" · Resend · Change email; a pending change shows to anyone | 🤖 | 🔴 |
+| ✅ | Go live waits | Backend refuses go-live (and sending invitations at go-live) until the secretary's email is confirmed; the wizard says why | 🤖 | 🔴 |
+| ◐ | Platform override | Super admin can mark an email confirmed (after a call): API done (`POST /api/users/{id}/email-confirmation/confirmed`); button on Registrations still to do | 🤖 | 🟠 |
+| ☐ | Reminders | Not confirmed after 2 and 7 days: reminder email (with flaw 8's setup reminders) | 🤖 | 🟡 |
+| ☐ | Everyone else | Residents, guards and committee can add and confirm an email from their profile (optional now, needed for email login) | 🤖 | 🟡 |
+| ✅ | Existing societies | Societies already live are not blocked; their secretaries see the banner only | 🤖 | 🟠 |
+
+**B. Forgot password**
+
+| | Feature | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ☐ | By email | "Forgot password?" on sign-in → phone or email → a reset link to the **confirmed** email (valid 30 min, used once, only its hash stored) → choose a new password | 🤖 | 🔴 |
+| ☐ | No account guessing | Always the same answer ("If an account matches, we've sent a link"); at most 3 requests an hour per account and per network | 🤖 | 🔴 |
+| ☐ | Old sessions end | `users.password_changed_at`; tokens issued before it stop working (also after "change password") | 🤖 | 🔴 |
+| ☐ | By mobile (later) | Same screen, a 6-digit SMS code instead of a link; `OtpSender` interface with a log-only version now; real SMS needs a provider (MSG91, Twilio…) and India's DLT sender and template registration first | 🤖🧑 | 🟠 |
+| ☐ | No confirmed email, no SMS | The screen says to ask the society's secretary; they already can reset a member's password (`POST /api/users/{id}/password`) | 🤖 | 🟠 |
+| ☐ | Emails | "Reset your password" (link) and "Your password was changed" (so a stranger's reset is noticed) | 🤖 | 🔴 |
+
+**C. Email login (later, small once A is done)**
+
+| | Feature | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ☐ | Phone or email | The sign-in box takes either; email works only when confirmed | 🤖 | 🟡 |
+| ☐ | Token by user id | JWT subject becomes the user id (today it is the phone), so changing a phone or email never signs anyone out | 🤖 | 🟡 |
+| ☐ | Invitations | The person accepting adds their email; still matched to the invited phone (as today) | 🤖 | 🟡 |
+
+**D. Phone verification with Firebase (planned 2026-12-06)**
+
+Firebase Phone Auth sends the SMS code itself, so there is no SMS provider to sign up with. Both apps
+already use Firebase (push), so no new library either. The web signs in to Firebase with the phone and the
+6-digit code; the backend only checks Firebase's ID token (`FirebaseAuth.verifyIdToken`) and reads its
+`phone_number`. Firebase's own sign-in is thrown away: our JWT stays the session.
+
+| | Feature | Sub-features | Who | Pri |
+|---|---|---|---|---|
+| ☐ | Firebase project setup | Enable Phone sign-in; add `sahvasa.duckdns.org` (and later the real domain) to authorized domains; SMS region policy: India only; Blaze plan (SMS is paid per message; check the current India price); App Check with reCAPTCHA | 🧑 | 🔴 |
+| ☐ | Backend check | `PhoneProofs.verify(idToken)`: Firebase Admin verifies the token (signature, project, not older than 5 minutes) → the phone as our 10 digits (+91 stripped). Needs the Firebase app to load without push too (today it only loads with `app.push.provider=fcm`). Off by default (`app.phone-verification=firebase`), so tests and dev need no Firebase | 🤖 | 🔴 |
+| ☐ | Proven phone | `users.phone_verified_at` (Flyway); set whenever a token proves the number | 🤖 | 🟠 |
+| ☐ | Forgot password by mobile | Replaces the log-only `OtpSender` in B: "Forgot password?" → mobile → reCAPTCHA → code → new password; `POST /api/auth/password-reset/phone {idToken, newPassword}`; same answer whether or not an account exists; ends old sessions (`password_changed_at`); "password changed" email if confirmed | 🤖 | 🔴 |
+| ☐ | Registration proves the phone | Register society: code sent to the mobile before submitting; the application keeps the proof; stops sign-ups with someone else's number | 🤖 | 🟠 |
+| ☐ | Sign in with a code (optional) | "Sign in with OTP instead" on the login page, for people who forget passwords; same token check, then our JWT | 🤖 | 🟡 |
+| ☐ | Change phone | New number proven by a code before it replaces the old one | 🤖 | 🟡 |
+| ☐ | Abuse limits | Firebase's own limits plus ours: at most 5 codes an hour per number and per network; reCAPTCHA (invisible) on every send | 🤖 | 🔴 |
+| ☐ | Fallback | No SMS arriving: "Send again" after 30 s; still nothing → ask the secretary (existing admin reset) | 🤖 | 🟠 |
+
+To check before building: Firebase's current SMS price and daily limits for India, and whether India's DLT
+rules need anything from us when Firebase is the sender.
+
+Open questions for tomorrow: should a self-signup be cleared out if its email is never confirmed (e.g. after
+60 days, with flaw 8)? Should the Free plan's limits differ before confirmation?
 
 ---
 
@@ -291,6 +358,10 @@ Each with the features and sub-features proposed for it; numbers match [MODULES.
 
 ## Done
 
+- 2026-12-06: After registering, the applicant is no longer signed in automatically: a "Your society is
+  registered" page with **Sign in** (mobile number filled in), then the dashboard. Email sending switched on
+  (Brevo); fixed the SMTP mailer (text + HTML needs multipart); super admin **Send test email** on Billing;
+  stale tabs after a deploy (404 for old bundles, one reload); deploy.sh runs one deploy at a time.
 - 2026-12-05: Onboarding emails (welcome, received, approved, not approved); SMTP through Brevo set on the
   server. SEO basics deployed (robots.txt, sitemap, noindex on app pages, titles, canonicals, structured
   data, icons); Google Search Console verified.

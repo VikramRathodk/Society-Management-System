@@ -1,17 +1,20 @@
 package org.devvikram.societymanagement.onboarding.service
 
 import org.devvikram.societymanagement.authorization.Access
+import org.devvikram.societymanagement.common.exception.ConflictException
 import org.devvikram.societymanagement.invitation.repository.InvitationRepository
 import org.devvikram.societymanagement.invitation.service.CreateInvitationCommand
 import org.devvikram.societymanagement.invitation.service.InvitationService
 import org.devvikram.societymanagement.invitation.service.IssuedInvitation
 import org.devvikram.societymanagement.society.model.SocietyStatus
 import org.devvikram.societymanagement.society.model.Society
+import org.devvikram.societymanagement.society.model.SocietySource
 import org.devvikram.societymanagement.society.repository.FlatRepository
 import org.devvikram.societymanagement.society.repository.SocietySettingRepository
 import org.devvikram.societymanagement.society.repository.WingRepository
 import org.devvikram.societymanagement.society.service.SocietyService
 import org.devvikram.societymanagement.user.repository.UserRoleRepository
+import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -63,6 +66,7 @@ class OnboardingService(
     private val invitationRepository: InvitationRepository,
     private val invitationService: InvitationService,
     private val residentImportService: ResidentImportService,
+    private val userService: UserService,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -98,8 +102,24 @@ class OnboardingService(
     // Going live sends the staged residents sheet (its links are in the result, the only time they exist).
     @Transactional
     fun goLive(societyId: Long, actor: Access): WentLive {
+        requireConfirmedEmail(societyId, actor)
         societyService.goLive(societyId, actor.userId, clock.instant())
         val sent = residentImportService.sendOpen(societyId, actor)
         return WentLive(checklist(societyId), sent)
+    }
+
+    // A society registered from the public site goes live only once the person taking it live has confirmed
+    // their email: residents will see that person as the contact. The platform (setting a society up on
+    // someone's behalf) is not asked.
+    private fun requireConfirmedEmail(societyId: Long, actor: Access) {
+        val society = societyService.getById(societyId)
+        if (!society.isSetup || society.source != SocietySource.SELF_SIGNUP) return
+        if (actor.grants.any { it.societyId == null }) return
+        val user = userService.getById(actor.userId)
+        if (user.emailVerifiedAt != null) return
+        throw ConflictException(
+            if (user.email == null) "Add and confirm your email before going live."
+            else "Confirm your email before going live. Open the link we sent to ${user.email}, or send a new one."
+        )
     }
 }

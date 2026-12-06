@@ -21,6 +21,10 @@ class User(
 
     var email: String? = null,
 
+    // When `email` was confirmed through a link; null = not confirmed (EmailConfirmationService).
+    @Column(name = "email_verified_at")
+    var emailVerifiedAt: Instant? = null,
+
     @Column(name = "password_hash", nullable = false)
     var passwordHash: String,
 

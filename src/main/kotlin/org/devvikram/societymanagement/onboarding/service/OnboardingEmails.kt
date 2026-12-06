@@ -1,6 +1,7 @@
 package org.devvikram.societymanagement.onboarding.service
 
-import org.devvikram.societymanagement.notification.MailMessage
+import org.devvikram.societymanagement.notification.MailAction
+import org.devvikram.societymanagement.notification.MailLayout
 import org.devvikram.societymanagement.notification.Mailer
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -30,6 +31,8 @@ data class OnboardingMail(
     val city: String,
     val societyId: Long? = null,
     val reason: String? = null,
+    // The link that confirms the applicant's email, while it still needs confirming (welcome and approved).
+    val confirmUrl: String? = null,
 )
 
 // Emails to the person who registered a society: a welcome with the setup link, or (with manual approval)
@@ -47,30 +50,36 @@ class OnboardingEmails(
     fun on(mail: OnboardingMail) {
         try {
             val to = mail.to?.trim()?.ifEmpty { null } ?: return
-            val (subject, lines, action) = content(mail)
-            val result = mailer.send(MailMessage(to, subject, text(mail.name, lines, action), html(mail.name, lines, action)))
+            val (subject, lines, actions) = content(mail)
+            val result = mailer.send(MailLayout.message(to, subject, mail.name, lines, actions, platformName))
             if (!result.sent) log.warn("Onboarding email {} for registration {} not sent: {}", mail.kind, mail.applicationId, result.error)
         } catch (e: Exception) {
             log.warn("Onboarding email failed", e)
         }
     }
 
-    private fun content(mail: OnboardingMail): Triple<String, List<String>, Pair<String, String>?> {
+    private fun content(mail: OnboardingMail): Triple<String, List<String>, List<MailAction>> {
         val society = mail.societyName
-        val setup = "Continue setup" to "$webBaseUrl/societies/${mail.societyId}/setup"
+        val setup = MailAction("Continue setup", "$webBaseUrl/societies/${mail.societyId}/setup")
         val signIn = "Sign in with your mobile number ${mail.phone} and the password you chose."
         val steps = "Next: add your wings and flats, invite residents and set up maintenance. Your society goes live " +
             "for residents only when you choose \"Go live\"."
+        // An unconfirmed email: the main button confirms it, setup comes second.
+        val confirm = mail.confirmUrl?.let { MailAction("Confirm your email", it) }
+        val confirmLine = "Please confirm this email address within 7 days. You can set up your society now; it can go " +
+            "live once your email is confirmed."
+        val setupActions = listOfNotNull(confirm, setup)
         return when (mail.kind) {
             OnboardingMailKind.WELCOME -> Triple(
                 "Welcome to $platformName: $society is ready to set up",
-                listOf(
+                listOfNotNull(
                     "$society, ${mail.city} is registered on $platformName, and you are its Secretary.",
+                    confirm?.let { confirmLine },
                     signIn,
                     steps,
                     "Your registration number is ${mail.applicationId}.",
                 ),
-                setup,
+                setupActions,
             )
             OnboardingMailKind.RECEIVED -> Triple(
                 "We've received your registration for $society",
@@ -79,16 +88,17 @@ class OnboardingEmails(
                     "We'll call you on ${mail.phone} to confirm the details, usually within one working day.",
                     "Your registration number is ${mail.applicationId}. Check its status any time with this number and your mobile number.",
                 ),
-                "Check the status" to "$webBaseUrl/register-society?number=${mail.applicationId}",
+                listOf(MailAction("Check the status", "$webBaseUrl/register-society?number=${mail.applicationId}")),
             )
             OnboardingMailKind.APPROVED -> Triple(
                 "$society is approved: start setting it up",
-                listOf(
+                listOfNotNull(
                     "Good news: your registration for $society, ${mail.city} is approved, and you are its Secretary.",
+                    confirm?.let { confirmLine },
                     signIn,
                     steps,
                 ),
-                setup,
+                setupActions,
             )
             OnboardingMailKind.REJECTED -> Triple(
                 "Your registration for $society was not approved",
@@ -97,29 +107,8 @@ class OnboardingEmails(
                     "Reason: ${mail.reason}",
                     "If something was wrong, you can register again, or reply to this email.",
                 ),
-                "Register again" to "$webBaseUrl/register-society",
+                listOf(MailAction("Register again", "$webBaseUrl/register-society")),
             )
         }
     }
-
-    private fun text(name: String, lines: List<String>, action: Pair<String, String>?) = buildString {
-        appendLine("Hello $name,")
-        appendLine()
-        lines.forEach { appendLine(it); appendLine() }
-        action?.let { appendLine("${it.first}: ${it.second}"); appendLine() }
-        append("— $platformName")
-    }
-
-    private fun html(name: String, lines: List<String>, action: Pair<String, String>?) = buildString {
-        append("<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#1f2937;line-height:1.5\">")
-        append("<p>Hello ${esc(name)},</p>")
-        lines.forEach { append("<p>${esc(it)}</p>") }
-        action?.let {
-            append("<p><a href=\"${esc(it.second)}\" style=\"display:inline-block;padding:10px 16px;background:#2563eb;color:#fff;")
-            append("text-decoration:none;border-radius:6px\">${esc(it.first)}</a></p>")
-        }
-        append("<p style=\"color:#6b7280\">— ${esc(platformName)}</p></div>")
-    }
-
-    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }

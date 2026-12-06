@@ -33,6 +33,8 @@ class SecurityConfig(
                 // Invitation links: whoever holds the link may open, accept or decline it. A token, if
                 // sent, is still read, so a logged-in user accepts onto their own account.
                 it.requestMatchers("/api/invitations/token/**").permitAll()
+                // Email confirmation links, opened signed out as often as not; the token is the proof.
+                it.requestMatchers(HttpMethod.POST, "/api/email-confirmations/confirm").permitAll()
                 // Registering a society from the public site, and checking on a registration.
                 it.requestMatchers("/api/society-applications/public", "/api/society-applications/public/**").permitAll()
                 // Public, read-only facts for the landing page (the plans on offer).
