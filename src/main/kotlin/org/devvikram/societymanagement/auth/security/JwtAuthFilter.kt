@@ -22,10 +22,11 @@ class JwtAuthFilter(
         val header = request.getHeader("Authorization")
         if (header != null && header.startsWith("Bearer ") && SecurityContextHolder.getContext().authentication == null) {
             try {
-                val phone = jwtService.extractPhone(header.substring(7))
-                val userDetails = userDetailsService.loadUserByUsername(phone)
+                val (phone, issuedAt) = jwtService.read(header.substring(7))
+                // Null once the password changed after this token was issued (signed out everywhere).
+                val userDetails = userDetailsService.loadForToken(phone, issuedAt)
                 // A deactivated user's still-unexpired token must stop working immediately.
-                if (userDetails.isEnabled) {
+                if (userDetails != null && userDetails.isEnabled) {
                     val authToken = UsernamePasswordAuthenticationToken(userDetails, null, userDetails.authorities)
                     authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
                     SecurityContextHolder.getContext().authentication = authToken

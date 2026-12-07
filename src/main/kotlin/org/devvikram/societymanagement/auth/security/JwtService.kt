@@ -31,6 +31,10 @@ class JwtService(
 
     fun extractPhone(token: String): String = parseClaims(token).subject
 
+    // The phone (subject) and when the token was issued, read and verified once.
+    fun read(token: String): Pair<String, java.time.Instant?> =
+        parseClaims(token).let { it.subject to it.issuedAt?.toInstant() }
+
     private fun parseClaims(token: String): Claims =
         Jwts.parser().verifyWith(key).build().parseSignedClaims(token).payload
 }

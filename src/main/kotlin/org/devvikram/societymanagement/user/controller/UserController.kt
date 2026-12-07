@@ -2,6 +2,7 @@ package org.devvikram.societymanagement.user.controller
 
 import jakarta.validation.Valid
 import org.devvikram.societymanagement.authorization.AccessService
+import org.devvikram.societymanagement.common.Phones
 import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.authorization.RequiresPermission
 import org.devvikram.societymanagement.user.dto.AccessResponse
@@ -87,7 +88,7 @@ class UserController(
         val user = userService.createUser(
             CreateUserCommand(
                 name = request.name,
-                phone = request.phone,
+                phone = Phones.require(request.phone),
                 email = request.email,
                 rawPassword = request.password,
                 role = request.roleCommand(),

@@ -16,6 +16,10 @@ interface UserJpaRepository : JpaRepository<User, Long> {
     )
     fun confirmedBySomeoneElse(@Param("email") email: String, @Param("userId") userId: Long): Boolean
 
+    // The account that has confirmed this address (at most one, by the unique index).
+    @Query("select u from User u where lower(u.email) = lower(:email) and u.emailVerifiedAt is not null")
+    fun findByConfirmedEmail(@Param("email") email: String): User?
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update User u set u.fcmToken = null where u.fcmToken in :tokens")
     fun clearFcmTokens(@Param("tokens") tokens: Collection<String>): Int

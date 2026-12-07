@@ -1,5 +1,7 @@
 package org.devvikram.societymanagement.auth.service
 
+import org.devvikram.societymanagement.common.Phones
+
 import org.devvikram.societymanagement.auth.security.JwtService
 import org.devvikram.societymanagement.authorization.Access
 import org.devvikram.societymanagement.authorization.AccessService
@@ -26,7 +28,9 @@ class AuthService(
     private val jwtService: JwtService,
     private val accessService: AccessService,
 ) {
-    fun login(phone: String, password: String): LoginResult {
+    fun login(typed: String, password: String): LoginResult {
+        // "+91 98765 43210" finds the account 9876543210; a number stored before that rule is found as typed.
+        val phone = Phones.forLookup(typed).takeIf { userRepository.findByPhone(it) != null } ?: typed.trim()
         // Throws BadCredentialsException on mismatch/unknown user, DisabledException if deactivated.
         authenticationManager.authenticate(UsernamePasswordAuthenticationToken(phone, password))
         val user = userRepository.findByPhone(phone)

@@ -14,6 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 // Validates the shape of users and role assignments. *Who* may create/assign what is decided
 // by the caller (Access.canGrant / canManage in the controllers), not here.
@@ -146,6 +147,7 @@ class UserService(
         require(passwordEncoder.matches(currentPassword, user.passwordHash)) { "Current password is incorrect" }
         require(newPassword != currentPassword) { "New password must be different from the current one" }
         user.passwordHash = passwordEncoder.encode(newPassword)!!
+        user.passwordChangedAt = Instant.now()
         userRepository.save(user)
     }
 
@@ -154,6 +156,8 @@ class UserService(
     fun resetPassword(id: Long, newPassword: String) {
         val user = getById(id)
         user.passwordHash = passwordEncoder.encode(newPassword)!!
+        // Whoever was signed in with the old password is signed out.
+        user.passwordChangedAt = Instant.now()
         userRepository.save(user)
     }
 

@@ -1,5 +1,7 @@
 package org.devvikram.societymanagement.onboarding.service
 
+import org.devvikram.societymanagement.common.Phones
+
 import org.devvikram.societymanagement.user.model.ResidentType
 
 // Which columns (1-based) hold what. Wing and type are optional: without a wing column the flat cell may
@@ -65,21 +67,8 @@ object ResidentSheet {
         return rows
     }
 
-    // Indian numbers are kept as their 10 digits (as accounts are), so "+91 98765-43210", "919876543210"
-    // and "09876543210" all match the account 9876543210. Other numbers keep a leading + and 10–14 digits.
-    fun phone(text: String?): String? {
-        val raw = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (raw.any { it.isLetter() }) return null // e.g. 9.87654321E+09 from a spreadsheet
-        val plus = raw.startsWith("+")
-        val digits = raw.filter(Char::isDigit)
-        return when {
-            digits.length == 10 && !plus -> digits
-            digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
-            digits.length == 11 && digits.startsWith("0") && !plus -> digits.substring(1)
-            digits.length in 10..14 && plus -> "+$digits"
-            else -> null
-        }
-    }
+    // The account form (Phones), so "+91 98765-43210" in the sheet matches the account 9876543210.
+    fun phone(text: String?): String? = Phones.normalize(text)
 
     // Blank means owner; null when the text isn't one we know.
     fun residentType(text: String?): ResidentType? {

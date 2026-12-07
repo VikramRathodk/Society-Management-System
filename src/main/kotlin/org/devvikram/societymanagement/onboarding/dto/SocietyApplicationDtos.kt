@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
-import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import org.devvikram.societymanagement.invitation.dto.IssuedInvitationResponse
 import org.devvikram.societymanagement.onboarding.model.ApplicationStatus
@@ -18,14 +17,12 @@ import org.devvikram.societymanagement.society.dto.SocietyResponse
 import org.devvikram.societymanagement.society.model.SocietyStatus
 import java.time.Instant
 
-private const val PHONE = "^\\s*\\+?[0-9]{10,14}\\s*$"
-private const val PHONE_MESSAGE = "must be a phone number of 10 to 14 digits"
-
 // ---- Platform-led ----
 
 data class SecretaryRequest(
     @field:NotBlank @field:Size(max = 255) val name: String,
-    @field:NotBlank @field:Pattern(regexp = PHONE, message = PHONE_MESSAGE) val phone: String,
+    // Checked and normalized by Phones when the invitation is created.
+    @field:NotBlank @field:Size(max = 30) val phone: String,
 )
 
 data class NewSocietyRequest(
@@ -62,7 +59,8 @@ data class SocietyApplicationRequest(
     @field:Size(max = 500) val address: String? = null,
     @field:Min(1) @field:Max(10000) val approxFlats: Int? = null,
     @field:Size(max = 255) val applicantName: String? = null,
-    @field:Pattern(regexp = PHONE, message = PHONE_MESSAGE) val applicantPhone: String? = null,
+    // Checked and normalized by Phones when the registration is submitted.
+    @field:Size(max = 30) val applicantPhone: String? = null,
     @field:Email @field:Size(max = 255) val applicantEmail: String? = null,
     @field:Size(min = 8, max = 72) val password: String? = null,
     @field:Size(max = 1000) val message: String? = null,

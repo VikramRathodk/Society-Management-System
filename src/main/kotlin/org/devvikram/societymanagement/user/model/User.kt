@@ -28,6 +28,10 @@ class User(
     @Column(name = "password_hash", nullable = false)
     var passwordHash: String,
 
+    // When the password last changed; sign-in tokens issued before it no longer work.
+    @Column(name = "password_changed_at")
+    var passwordChangedAt: Instant? = null,
+
     @Column(name = "fcm_token")
     var fcmToken: String? = null,
 

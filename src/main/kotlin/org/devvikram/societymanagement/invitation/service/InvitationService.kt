@@ -1,5 +1,7 @@
 package org.devvikram.societymanagement.invitation.service
 
+import org.devvikram.societymanagement.common.Phones
+
 import org.devvikram.societymanagement.authorization.Access
 import org.devvikram.societymanagement.authorization.AccessService
 import org.devvikram.societymanagement.authorization.Permissions
@@ -50,7 +52,7 @@ class InvitationService(
     @Transactional
     fun create(command: CreateInvitationCommand, actor: Access): IssuedInvitation {
         val now = clock.instant()
-        val phone = command.phone.trim()
+        val phone = Phones.require(command.phone)
         val society = societyService.getById(command.societyId)
         val role = roleRepository.findByCode(command.roleCode)
             ?: throw NoSuchElementException("Role ${command.roleCode} not found")

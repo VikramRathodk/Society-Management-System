@@ -1,5 +1,6 @@
 package org.devvikram.societymanagement.onboarding.service
 
+import org.devvikram.societymanagement.common.Phones
 import org.devvikram.societymanagement.common.exception.ConflictException
 import org.devvikram.societymanagement.common.exception.TooManyRequestsException
 import org.devvikram.societymanagement.onboarding.model.ApplicationStatus
@@ -71,7 +72,7 @@ class SocietyApplicationService(
             passwordHash = null
         } else {
             name = requireNotNull(command.applicantName?.trim()?.takeIf { it.isNotEmpty() }) { "Your name is required" }
-            phone = requireNotNull(command.applicantPhone?.trim()?.takeIf { it.isNotEmpty() }) { "Your phone number is required" }
+            phone = Phones.require(requireNotNull(command.applicantPhone?.trim()?.takeIf { it.isNotEmpty() }) { "Your phone number is required" })
             requireNotNull(command.applicantEmail.clean()) { "Your email address is required" }
             val password = requireNotNull(command.password?.takeIf { it.isNotEmpty() }) { "Choose a password for your account" }
             if (userService.getByPhone(phone) != null) {
@@ -130,7 +131,7 @@ class SocietyApplicationService(
     // The applicant checks on their registration with its number and their phone.
     @Transactional(readOnly = true)
     fun status(id: Long, phone: String): SocietyApplication =
-        repository.findByIdAndPhone(id, phone.trim())
+        repository.findByIdAndPhone(id, Phones.forLookup(phone))
             ?: throw NoSuchElementException("No registration with that number for this phone number")
 
     @Transactional(readOnly = true)

@@ -81,12 +81,13 @@ registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 
 | ☐ | 4 | Residents may never get their invitations: go-live "sends" them, but SMS/WhatsApp isn't built and email is off (`log` mode); the secretary must hand out links or QR cards and the wizard doesn't say so | A "Share invitations" step at go-live (WhatsApp share link per flat, printable QR sheet) · switch email on · SMS later (module 37) | 🤖🧑 | 🟠 |
 | ☐ | 5 | A society can go live empty: go-live only needs the profile, so zero flats and residents is allowed | Require wings/flats before go-live, or confirm "Go live without residents?" with a warning | 🤖 | 🟠 |
 | ☐ | 6 | With billing on, a society can get stuck: no flat limit during setup; one that goes live small lands on Free, then adding flats past 15 is refused and an upgrade is only a request to the platform (a larger one gets a paid plan it never chose) | Plan choice at go-live and self-serve upgrade (section 2) · warn during setup when the flat count passes the Free limit | 🤖 | 🟠 |
-| ☐ | 7 | A mistyped mobile number or forgotten password locks the secretary out: no OTP, no "forgot password" | OTP at sign-up (as 1) · until then a "confirm mobile number" field and a support contact on the success screen | 🤖 | 🟠 |
+| ◐ | 7 | A mistyped mobile number or forgotten password locks the secretary out: no OTP, no "forgot password" (2026-12-08: mobile numbers are now checked, and "Forgot password?" emails a link to a confirmed email; still no OTP) | OTP at sign-up (as 1) · until then a "confirm mobile number" field and a support contact on the success screen | 🤖 | 🟠 |
 | ☐ | 8 | Societies abandoned in setup pile up: no reminders, no tidy-up | Reminders after 2 and 7 days · a "stuck in setup" list for the platform · archive after ~60 days without going live | 🤖 | 🟠 |
 | ☐ | 9 | "Check status" is a main tab on the register page though instant approval makes it mostly pointless | Show it only when auto-approve is off, or as a small link | 🤖 | 🟡 |
 | ☐ | 10 | Auto-approve is a server setting: switching it off during a spam wave needs a redeploy | A toggle in the super admin's screens (small platform settings table) | 🤖 | 🟡 |
 | ☐ | 11 | 5 registrations per network per hour may block real users behind mobile carriers' shared addresses (CGNAT); the real client address is read correctly behind the proxy | Limit per verified phone once OTP exists; keep a looser per-address limit | 🤖 | 🟡 |
-| ☐ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | See **Email confirmation** below (planned 2026-12-07) | 🤖 | 🟡 |
+| ✅ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | See **Email confirmation** below (built 2026-12-06) | 🤖 | 🟡 |
+| ✅ | 13 | Any 10 to 14 digits were accepted as a mobile number, so a typo (an 11-digit number) became the sign-in | One rule (`common/Phones.kt`, `core/phone.ts`): an Indian mobile is 10 digits starting 6–9, stored as those digits however typed (+91, 0, spaces); others are + and 10–14 digits. Registration, platform-created societies, invitations and new users; sign-in finds either form (2026-12-08) | 🤖 | 🔴 |
 
 ### Email confirmation, forgot password, email login — planned for Mon 2026-12-07
 
@@ -115,12 +116,12 @@ behind an interface that only logs, and switched on once an SMS provider is chos
 
 | | Feature | Sub-features | Who | Pri |
 |---|---|---|---|---|
-| ☐ | By email | "Forgot password?" on sign-in → phone or email → a reset link to the **confirmed** email (valid 30 min, used once, only its hash stored) → choose a new password | 🤖 | 🔴 |
-| ☐ | No account guessing | Always the same answer ("If an account matches, we've sent a link"); at most 3 requests an hour per account and per network | 🤖 | 🔴 |
-| ☐ | Old sessions end | `users.password_changed_at`; tokens issued before it stop working (also after "change password") | 🤖 | 🔴 |
-| ☐ | By mobile (later) | Same screen, a 6-digit SMS code instead of a link; `OtpSender` interface with a log-only version now; real SMS needs a provider (MSG91, Twilio…) and India's DLT sender and template registration first | 🤖🧑 | 🟠 |
-| ☐ | No confirmed email, no SMS | The screen says to ask the society's secretary; they already can reset a member's password (`POST /api/users/{id}/password`) | 🤖 | 🟠 |
-| ☐ | Emails | "Reset your password" (link) and "Your password was changed" (so a stranger's reset is noticed) | 🤖 | 🔴 |
+| ✅ | By email | "Forgot password?" on sign-in → phone or email → a reset link to the **confirmed** email (valid 30 min, used once, only its hash stored) → choose a new password | 🤖 | 🔴 |
+| ✅ | No account guessing | Always the same answer ("If an account matches, we've sent a link"); at most 3 requests an hour per account and per network | 🤖 | 🔴 |
+| ✅ | Old sessions end | `users.password_changed_at`; tokens issued before it stop working (also after "change password") | 🤖 | 🔴 |
+| ☐ | By mobile (later) | Same screen, a 6-digit SMS code instead of a link: now planned with Firebase (section D), no SMS provider or DLT registration of our own | 🤖🧑 | 🟠 |
+| ✅ | No confirmed email, no SMS | The screen says to ask the society's secretary; they already can reset a member's password (`POST /api/users/{id}/password`) | 🤖 | 🟠 |
+| ✅ | Emails | "Reset your password" (link) and "Your password was changed" (so a stranger's reset is noticed) | 🤖 | 🔴 |
 
 **C. Email login (later, small once A is done)**
 

@@ -11,6 +11,9 @@ interface UserRepository {
     // Another account has already confirmed this address (case ignored). The default serves the test fakes.
     fun emailConfirmedBySomeoneElse(email: String, userId: Long): Boolean =
         findAll().any { it.id != userId && it.emailVerifiedAt != null && it.email.equals(email, ignoreCase = true) }
+    // The account that has confirmed this address (case ignored). The default serves the test fakes.
+    fun findByConfirmedEmail(email: String): User? =
+        findAll().firstOrNull { it.emailVerifiedAt != null && it.email.equals(email, ignoreCase = true) }
     // The in-memory test fakes rely on this default; the JPA adapter counts in the database.
     fun count(): Long = findAll().size.toLong()
     // Forgets these push tokens on every user except exceptUserId; returns how many users changed.

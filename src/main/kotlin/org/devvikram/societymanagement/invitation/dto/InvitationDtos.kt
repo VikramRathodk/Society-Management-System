@@ -1,7 +1,6 @@
 package org.devvikram.societymanagement.invitation.dto
 
 import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import org.devvikram.societymanagement.invitation.model.InvitationStatus
 import org.devvikram.societymanagement.invitation.service.CreateInvitationCommand
@@ -14,9 +13,8 @@ import java.time.Instant
 
 // role is a role code; flatId and residentType are required for roles tied to a flat (e.g. RESIDENT).
 data class CreateInvitationRequest(
-    @field:NotBlank
-    @field:Pattern(regexp = "^\\s*\\+?[0-9]{10,14}\\s*$", message = "must be a phone number of 10 to 14 digits")
-    val phone: String,
+    // Checked and normalized by Phones when the invitation is created.
+    @field:NotBlank @field:Size(max = 30) val phone: String,
     @field:NotBlank @field:Size(max = 255) val name: String,
     @field:NotBlank val role: String,
     val flatId: Long? = null,

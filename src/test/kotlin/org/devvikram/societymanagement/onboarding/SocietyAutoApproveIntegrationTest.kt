@@ -28,6 +28,7 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.annotation.Transactional
 import org.devvikram.societymanagement.onboarding.service.OnboardingMail
 import org.devvikram.societymanagement.onboarding.service.OnboardingMailKind
+import org.hamcrest.Matchers.containsString
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
@@ -125,6 +126,26 @@ class SocietyAutoApproveIntegrationTest {
         )
         val roles = userService.getRoles(member.id!!).map { it.role.code to it.society?.id }
         assert(("SECRETARY" to societyId) in roles) { "Expected SECRETARY in $roles" }
+    }
+
+    @Test
+    fun `the mobile number is checked and kept as its 10 digits`() {
+        fun register(phone: String) = send(
+            "POST", "/api/society-applications/public", null,
+            """{"societyName":"Phone Park ${(1000..9999).random()}","city":"Pune","state":"Maharashtra","applicantName":"Asha",
+                "applicantPhone":"$phone","applicantEmail":"asha@example.com","password":"chosen-pass-1"}""",
+        )
+        // One digit too many: refused with a message the form can show.
+        register("99221254587")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(containsString("10-digit mobile number")))
+
+        val phone = randomPhone()
+        register("+91 ${phone.take(5)} ${phone.drop(5)}").andExpect(status().isCreated)
+        assertNotNull(userService.getByPhone(phone))
+        // Signing in works with the number typed either way.
+        send("POST", "/api/auth/login", null, """{"phone":"+91$phone","password":"chosen-pass-1"}""").andExpect(status().isOk)
+        send("POST", "/api/auth/login", null, """{"phone":"$phone","password":"chosen-pass-1"}""").andExpect(status().isOk)
     }
 
     @Test
