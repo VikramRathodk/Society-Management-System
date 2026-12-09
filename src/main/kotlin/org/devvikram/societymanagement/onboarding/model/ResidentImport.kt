@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.OneToMany
 import jakarta.persistence.OrderBy
 import jakarta.persistence.Table
+import jakarta.persistence.Transient
 import org.devvikram.societymanagement.society.model.Flat
 import org.devvikram.societymanagement.society.model.Society
 import org.devvikram.societymanagement.user.model.ResidentType
@@ -92,7 +93,21 @@ class ResidentImportRow(
     @Column(name = "invitation_id")
     var invitationId: Long? = null,
 
+    // CHAIRMAN or COMMITTEE: picked during setup, also invited to that role at go-live.
+    @Column(name = "committee_role")
+    var committeeRole: String? = null,
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long? = null,
-)
+) {
+    // Worked out by each check, not stored: the wing and flat this row names when they don't exist yet, so
+    // the sheet can create them.
+    @Transient
+    var newFlat: NewFlat? = null
+}
+
+// A flat named in the sheet that the society doesn't have. `wingExists`: only the flat is new.
+data class NewFlat(val wing: String, val number: String, val wingExists: Boolean) {
+    val label get() = "$wing-$number"
+}

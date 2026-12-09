@@ -280,7 +280,7 @@ and ₹35–50 for security suites, and several offer a free tier. Decisions (pr
 
    | Plan | Monthly | Yearly | Flats included | Each extra flat / month | Hard limit | Modules | Trial |
    |---|---|---|---|---|---|---|---|
-   | FREE | ₹0 | ₹0 | 15 | none | 15 flats | core only | none |
+   | FREE | ₹0 | ₹0 | 30 | none | 30 flats | core only | none |
    | BASIC | ₹499 | ₹4,990 | 30 | ₹10 (₹100/yr) | none | + maintenance | 30 days |
    | STANDARD ★ | ₹699 | ₹6,990 | 50 | ₹12 (₹120/yr) | none | + finance, policies | 30 days |
    | PREMIUM | ₹999 | ₹9,990 | 75 | ₹14 (₹140/yr) | none | everything (governance, future modules) | 30 days |
@@ -288,11 +288,11 @@ and ₹35–50 for security suites, and several offer a free tier. Decisions (pr
 3. **One featured plan** ("Most popular"), a flag the platform sets in the plan editor; at most one at a time.
    STANDARD to start.
 4. **A recommendation for a flat count**: each plan says from how many flats it is the recommended one
-   (`recommended_from_flats`: FREE 1, BASIC 16, STANDARD 31, PREMIUM 151); the recommendation is the active
+   (`recommended_from_flats`: FREE 1, BASIC 31, STANDARD 51, PREMIUM 151; Free 15 → 30 flats in V56, 2026-12-08); the recommendation is the active
    plan with the highest such number not above the flat count, among plans whose hard limit fits. Shown on
    the landing page ("How many flats?") with each plan's total, and inside the app on the Subscription page.
 5. **The hard limit is enforced when flats are added** (single flat and the setup wizard's bulk structure),
-   not only on a plan change: "The Free plan is for up to 15 flats. Upgrade to add more."
+   not only on a plan change: "The Free plan is for up to 30 flats. Upgrade to add more."
 6. **A ₹0 period issues no invoice**: the subscription moves on to the next period (a trial still ends).
 
 ### Build steps

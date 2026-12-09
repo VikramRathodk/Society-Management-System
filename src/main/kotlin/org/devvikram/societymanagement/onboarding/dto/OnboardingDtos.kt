@@ -21,6 +21,8 @@ data class OnboardingResponse(
     val stepsDone: Int,
     val stepsTotal: Int,
     val canGoLive: Boolean,
+    // Going live starts a plan: the wizard asks which.
+    val billingEnabled: Boolean = false,
 ) {
     data class ProfileStep(val done: Boolean, val missing: List<String>)
     data class StructureStep(val done: Boolean, val wings: Int, val flats: Int)
@@ -39,11 +41,20 @@ data class OnboardingResponse(
             profile = ProfileStep(c.profileDone, c.missingProfile),
             structure = StructureStep(c.structureDone, c.wings, c.flats),
             residents = PeopleStep(c.residentsDone, c.residents, c.residentInvitations, c.stagedResidents),
-            committee = PeopleStep(c.committeeDone, c.members, c.memberInvitations),
+            committee = PeopleStep(c.committeeDone, c.members, c.memberInvitations, c.stagedCommittee),
             settings = SettingsStep(c.settingsDone, c.customizedSettings),
             stepsDone = c.stepsDone,
             stepsTotal = 5,
             canGoLive = c.canGoLive,
+            billingEnabled = c.billingEnabled,
         )
     }
 }
+
+// Going live: the plan the society starts on (when billing is on), monthly or yearly. No body, or no plan:
+// the platform's starting plan for its size.
+data class GoLiveRequest(
+    val planId: Long? = null,
+    @field:jakarta.validation.constraints.Pattern(regexp = "MONTHLY|YEARLY", message = "The billing cycle is MONTHLY or YEARLY")
+    val cycle: String? = null,
+)

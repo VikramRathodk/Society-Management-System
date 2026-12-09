@@ -44,7 +44,7 @@ Updated 2026-12-05.
 ## 2. Plans and billing — planned for Sat 2026-12-05
 
 Today `BILLING_ENABLED=false`: no society has a subscription, so every society gets every module free.
-With it on, a society over the Free plan's 15 flats would be put on a paid plan at go-live and invoiced
+With it on, a society over the Free plan's 30 flats (15 until 2026-12-08) would be put on a paid plan at go-live and invoiced
 without choosing one.
 
 | | Feature | Sub-features | Who | Pri |
@@ -88,6 +88,48 @@ registration waits and the society is confirmed on a call (covers 1, 2, 3 and 7 
 | ☐ | 11 | 5 registrations per network per hour may block real users behind mobile carriers' shared addresses (CGNAT); the real client address is read correctly behind the proxy | Limit per verified phone once OTP exists; keep a looser per-address limit | 🤖 | 🟡 |
 | ✅ | 12 | The applicant's email isn't verified; invoices and notices may go to a typo | See **Email confirmation** below (built 2026-12-06) | 🤖 | 🟡 |
 | ✅ | 13 | Any 10 to 14 digits were accepted as a mobile number, so a typo (an 11-digit number) became the sign-in | One rule (`common/Phones.kt`, `core/phone.ts`): an Indian mobile is 10 digits starting 6–9, stored as those digits however typed (+91, 0, spaces); others are + and 10–14 digits. Registration, platform-created societies, invitations and new users; sign-in finds either form (2026-12-08) | 🤖 | 🔴 |
+
+### Simpler setup: one sheet, three steps, invites over WhatsApp — planned 2026-12-08
+
+**Why.** Setup is five steps today (profile → wings & flats → residents → committee & rules → go live), and
+the residents step only works once the flats exist and match exactly: the secretary builds wings from "floors
+× flats per floor" first, then uploads a CSV, then fixes "No flat A-101 in this society" rows and uploads again.
+Most societies already have a sheet of flats and owners (the maintenance register), so that sheet should
+build everything. Invitations go out as one-time links the secretary must spread through a links CSV or
+printed QR cards (flaw 4).
+
+**Setup becomes three steps.**
+
+| | Step | What changes |
+|---|---|---|
+| ✅ | 1. Society | The profile, already filled in from registration; only what's missing is asked |
+| ✅ | 2. Flats & residents | 2026-12-08: built; "Build the flats from floors" opens the generator in the same step. One upload builds the wings and flats **and** stages the residents (below). "No sheet? Build from floors" keeps today's generator as the other way in |
+| ◐ | 3. Review & go live | 2026-12-08: built except plan choice (waits for the billing work). The committee is picked by searching the sheet's ready rows (Chairman, one only; Committee member), stored on the row (`committee_role`, V55) and invited at go-live as a second invitation next to the flat's; the person accepts it from their invitations list after joining. Old links `?step=structure` / `?step=committee` open steps 2 / 3. Totals (3 wings · 120 flats · 214 residents · 4 rows to fix) · committee picked from the residents just uploaded (a role menu on each row: Chairman, Secretary, Treasurer, Member) instead of separate invitations · plan choice (section 2) · go live sends everything. Rules leave setup: defaults apply, changed later in Settings |
+
+**The sheet (step 2).**
+
+| | Item | Detail |
+|---|---|---|
+| ◐ | Builds the structure | 2026-12-08: built as "Create these flats" on the residents step (`create-flats`), rows that only miss their flat show as waiting, not as problems; floors not yet. Every distinct wing + flat in the sheet becomes a wing and a flat; floor taken from a Floor column, or from the number (101 → 1, 1203 → 12). A row with only wing and flat makes an empty flat. Existing wings/flats are matched, never duplicated, so a second upload adds the missing ones |
+| ✅ | Preview before saving | "Creates wings A, B, C (40 flats each) · 214 residents ready · 4 rows to fix"; nothing is created until "Looks right" |
+| ☐ | Fix in place | A row with a problem gets editable cells (flat, name, phone, type) in the table; no re-upload for a typo |
+| ◐ | Looser flat matching | `A-101`, `A/101`, `A 101` already worked; `A101` added 2026-12-08; still to do: `Flat 101, A wing` all mean wing A flat 101 (extends `ResidentSheet.splitFlat`) |
+| ☐ | Excel files | .xlsx as well as .csv (first sheet; a small reader such as FastExcel, not all of Apache POI) |
+| ☐ | Same person, two flats | Allowed (one owner of two flats); same flat and phone twice is still a duplicate |
+| ☐ | Template | Wing · Flat · Floor (optional) · Name · Phone · Type, with one filled example per type |
+
+**Invitations.**
+
+| | Item | Detail |
+|---|---|---|
+| ☐ | WhatsApp per resident | After go-live, each row has "Send on WhatsApp": opens WhatsApp to that resident's number with the message and their link filled in. Free, no SMS provider; works on the phone and on WhatsApp Web |
+| ☐ | Who has joined | "86 of 214 joined" with filters: joined · not joined · link expired; "Remind" opens WhatsApp again (a new link, as Resend does today) |
+| ☐ | One link for the society (after Firebase, section D) | One link for the society's WhatsApp group: a resident enters their mobile, proves it with the SMS code, and joins the flat the sheet lists for that number. Not before the SMS code: without it anyone in the group could claim someone else's number |
+| ☐ | Fixes flaw 4 and 5 | WhatsApp sending is the "share" step flaw 4 asks for; go-live with no flats asks "Go live without residents?" (flaw 5) |
+
+**Order and size** (about a day and a half): sheet builds wings and flats, with preview (backend + web, ~½ day) →
+three-step wizard and committee from rows (~½ day) → fix-in-place and .xlsx (~¼ day) → WhatsApp send and
+"who has joined" (~¼ day). The single society link waits for Firebase (section D).
 
 ### Email confirmation, forgot password, email login — planned for Mon 2026-12-07
 

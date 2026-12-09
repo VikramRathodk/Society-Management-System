@@ -216,14 +216,26 @@ class SubscriptionService(
 
     // ---- Starting ----
 
-    // A society that goes live gets its subscription once billing is switched on: the Free plan when it
-    // fits, otherwise the plan recommended for its flats. Never blocks going live.
+    // Whether societies are billed: off, every module is free and no subscription starts.
+    val enabled: Boolean get() = billingEnabled
+
+    // A society that goes live gets its subscription once billing is switched on: the plan chosen at go-live,
+    // else the Free plan when it fits, else the plan recommended for its flats.
     @EventListener
     fun onWentLive(event: SocietyWentLive) {
         if (!billingEnabled) return
         if (subscriptionRepository.findBySociety(event.societyId) != null) return
-        val plan = startingPlan(event.societyId) ?: return
-        start(event.societyId, plan, BillingCycle.MONTHLY, null)
+        val plan = event.planId?.let(::plan) ?: startingPlan(event.societyId) ?: return
+        start(event.societyId, plan, if (event.yearly) BillingCycle.YEARLY else BillingCycle.MONTHLY, null)
+    }
+
+    // Before going live with a chosen plan: it must be on offer and fit the society's flats, so going live
+    // never half-happens. Nothing to check while billing is off (no subscription starts).
+    fun checkChoice(societyId: Long, planId: Long) {
+        if (!billingEnabled) return
+        val plan = plan(planId)
+        require(plan.active) { "The plan ${plan.name} isn't offered any more" }
+        checkFlats(societyId, plan)
     }
 
     // Starts a live society's subscription (also how existing societies get theirs when billing begins):

@@ -4,6 +4,7 @@ import jakarta.validation.Valid
 import org.devvikram.societymanagement.authorization.AccessService
 import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.authorization.RequiresPermission
+import org.devvikram.societymanagement.onboarding.dto.CommitteeRoleRequest
 import org.devvikram.societymanagement.onboarding.dto.PlannedWingResponse
 import org.devvikram.societymanagement.onboarding.dto.ResidentImportResponse
 import org.devvikram.societymanagement.onboarding.dto.SendResultResponse
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
@@ -97,6 +99,28 @@ class SetupController(
     fun removeRow(@PathVariable societyId: Long, @PathVariable rowId: Long): ResidentImportResponse {
         accessService.current().requireIn(Permissions.SOCIETY_SETTINGS_UPDATE, societyId)
         return ResidentImportResponse.from(residentImportService.removeRow(societyId, rowId))
+    }
+
+    // Picks a row's person for the committee (CHAIRMAN or COMMITTEE), or null to unpick; invited at go-live.
+    @PutMapping("/api/societies/{societyId}/resident-imports/current/rows/{rowId}/committee-role")
+    @RequiresPermission(Permissions.SOCIETY_SETTINGS_UPDATE)
+    fun setCommitteeRole(
+        @PathVariable societyId: Long,
+        @PathVariable rowId: Long,
+        @Valid @RequestBody request: CommitteeRoleRequest,
+    ): ResidentImportResponse {
+        accessService.current().requireIn(Permissions.SOCIETY_SETTINGS_UPDATE, societyId)
+        return ResidentImportResponse.from(residentImportService.setCommitteeRole(societyId, rowId, request.role))
+    }
+
+    // Creates the wings and flats the sheet names that don't exist yet (needs the right to add flats).
+    @PostMapping("/api/societies/{societyId}/resident-imports/current/create-flats")
+    @RequiresPermission(Permissions.FLAT_STRUCTURE_CREATE)
+    fun createFlats(@PathVariable societyId: Long): ResidentImportResponse {
+        val access = accessService.current()
+        access.requireIn(Permissions.FLAT_STRUCTURE_CREATE, societyId)
+        access.requireIn(Permissions.SOCIETY_SETTINGS_UPDATE, societyId)
+        return ResidentImportResponse.from(residentImportService.createFlats(societyId))
     }
 
     @DeleteMapping("/api/societies/{societyId}/resident-imports/current")

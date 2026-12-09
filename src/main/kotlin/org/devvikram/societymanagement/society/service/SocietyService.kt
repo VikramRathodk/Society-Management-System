@@ -30,7 +30,8 @@ data class SocietyProfileCommand(
 
 // Published (inside the transaction) when a society becomes live, by going live or by being created live:
 // other modules (subscriptions) start what a live society needs.
-data class SocietyWentLive(val societyId: Long)
+// planId/yearly: the plan the person taking it live chose (null: the platform picks the starting plan).
+data class SocietyWentLive(val societyId: Long, val planId: Long? = null, val yearly: Boolean = false)
 
 @Service
 class SocietyService(
@@ -84,7 +85,7 @@ class SocietyService(
 
     // One-way: a society in SETUP becomes LIVE once its profile is complete.
     @Transactional
-    fun goLive(id: Long, userId: Long, now: Instant): Society {
+    fun goLive(id: Long, userId: Long, now: Instant, planId: Long? = null, yearly: Boolean = false): Society {
         val society = getById(id)
         if (!society.isSetup) throw ConflictException("${society.name} is already live")
         val missing = society.missingProfile()
@@ -93,7 +94,7 @@ class SocietyService(
         society.wentLiveAt = now
         society.wentLiveBy = userId
         val saved = societyRepository.save(society)
-        events.publishEvent(SocietyWentLive(saved.id!!))
+        events.publishEvent(SocietyWentLive(saved.id!!, planId, yearly))
         return saved
     }
 

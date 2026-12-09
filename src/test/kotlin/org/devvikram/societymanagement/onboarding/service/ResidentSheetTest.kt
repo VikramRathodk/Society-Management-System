@@ -68,5 +68,8 @@ class ResidentSheetTest {
         assertEquals("A" to "101", ResidentSheet.splitFlat("A-101"))
         assertEquals("Tower B" to "1204", ResidentSheet.splitFlat("Tower B / 1204"))
         assertEquals(null to "101", ResidentSheet.splitFlat(" 101 "))
+        assertEquals("A" to "101", ResidentSheet.splitFlat("A101"))
+        assertEquals("BW" to "12", ResidentSheet.splitFlat("BW12"))
+        assertEquals(null to "101A", ResidentSheet.splitFlat("101A"))
     }
 }

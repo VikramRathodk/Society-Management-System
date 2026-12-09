@@ -4,11 +4,13 @@ import jakarta.validation.Valid
 import org.devvikram.societymanagement.authorization.AccessService
 import org.devvikram.societymanagement.authorization.Permissions
 import org.devvikram.societymanagement.authorization.RequiresPermission
+import org.devvikram.societymanagement.onboarding.dto.GoLiveRequest
 import org.devvikram.societymanagement.onboarding.dto.GoLiveResponse
 import org.devvikram.societymanagement.onboarding.dto.NewSocietyRequest
 import org.devvikram.societymanagement.onboarding.dto.NewSocietyResponse
 import org.devvikram.societymanagement.onboarding.dto.OnboardingResponse
 import org.devvikram.societymanagement.onboarding.service.OnboardingService
+import org.devvikram.societymanagement.onboarding.service.PlanChoice
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
@@ -46,9 +48,10 @@ class OnboardingController(
 
     @PostMapping("/api/societies/{societyId}/go-live")
     @RequiresPermission(Permissions.SOCIETY_SETTINGS_UPDATE)
-    fun goLive(@PathVariable societyId: Long): GoLiveResponse {
+    fun goLive(@PathVariable societyId: Long, @Valid @RequestBody(required = false) request: GoLiveRequest?): GoLiveResponse {
         val access = accessService.current()
         access.requireIn(Permissions.SOCIETY_SETTINGS_UPDATE, societyId)
-        return GoLiveResponse.from(onboardingService.goLive(societyId, access), webBaseUrl)
+        val plan = request?.planId?.let { PlanChoice(it, yearly = request.cycle == "YEARLY") }
+        return GoLiveResponse.from(onboardingService.goLive(societyId, access, plan), webBaseUrl)
     }
 }

@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
@@ -75,6 +76,7 @@ class SetupIntegrationTest {
         val builder = when (method) {
             "GET" -> get(path)
             "PATCH" -> patch(path)
+            "PUT" -> put(path)
             "DELETE" -> delete(path)
             else -> post(path)
         }.header("Authorization", "Bearer ${jwtService.generateToken(by)}")
@@ -185,7 +187,7 @@ class SetupIntegrationTest {
             .andExpect(jsonPath("$.sheet.rows[0].flatLabel").value("A-101"))
             .andExpect(jsonPath("$.sheet.rows[2].flatLabel").value("B-101"))
             .andExpect(jsonPath("$.sheet.rows[2].residentType").value("TENANT"))
-            .andExpect(jsonPath("$.sheet.rows[3].error").value("No flat A-999 in this society"))
+            .andExpect(jsonPath("$.sheet.rows[3].error").value("A-999 doesn't exist yet"))
             .andExpect(jsonPath("$.sheet.rows[4].error").value("Name is missing"))
             .andExpect(jsonPath("$.sheet.rows[5].error").value("12345 isn't a phone number"))
             .andExpect(jsonPath("$.sheet.rows[7].error").value("Same person and flat as row 2"))
@@ -282,10 +284,102 @@ class SetupIntegrationTest {
     @Test
     fun `rows are checked again when read, as flats are added`() {
         upload("Flat,Name,Phone\nA-101,Asha,9844400001")
-            .andExpect(jsonPath("$.sheet.rows[0].error").value("No flat A-101 in this society"))
+            .andExpect(jsonPath("$.sheet.rows[0].error").value("A-101 doesn't exist yet"))
         flats("A", "101")
         send("GET", "/api/societies/$societyId/resident-imports/current", secretary)
             .andExpect(jsonPath("$.rows[0].error").doesNotExist())
             .andExpect(jsonPath("$.ready").value(1))
+    }
+
+    @Test
+    fun `the sheet creates the wings and flats it names that don't exist yet`() {
+        flats("B", "101")
+        val csv = """
+            Wing,Flat,Name,Phone,Type
+            A,101,Asha,9844400001,Owner
+            a,102,Bina,9844400002,Tenant
+            B,101,Chetan,9844400003,Owner
+            B,102,,,
+            ,C301,Dev,9844400004,Owner
+            A,101,Esha,9844400005,family
+        """.trimIndent()
+        upload(csv)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.sheet.ready").value(1))
+            .andExpect(jsonPath("$.sheet.newFlatCount").value(4))
+            .andExpect(jsonPath("$.sheet.newFlats.length()").value(3))
+            .andExpect(jsonPath("$.sheet.newFlats[0].wing").value("A"))
+            .andExpect(jsonPath("$.sheet.newFlats[0].wingExists").value(false))
+            .andExpect(jsonPath("$.sheet.newFlats[0].flats.length()").value(2))
+            .andExpect(jsonPath("$.sheet.newFlats[1].wing").value("B"))
+            .andExpect(jsonPath("$.sheet.newFlats[1].wingExists").value(true))
+            .andExpect(jsonPath("$.sheet.newFlats[1].flats[0]").value("102"))
+            .andExpect(jsonPath("$.sheet.newFlats[2].wing").value("C"))
+            .andExpect(jsonPath("$.sheet.newFlats[2].flats[0]").value("301"))
+            .andExpect(jsonPath("$.sheet.rows[1].newFlat").value("A-102"))
+            .andExpect(jsonPath("$.sheet.rows[2].newFlat").doesNotExist())
+            .andExpect(jsonPath("$.sheet.rows[3].error").value("Only a flat: no one to invite"))
+
+        send("POST", "/api/societies/$societyId/resident-imports/current/create-flats", secretary)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.newFlatCount").value(0))
+            .andExpect(jsonPath("$.ready").value(5))
+            .andExpect(jsonPath("$.rows[1].flatLabel").value("A-102"))
+            .andExpect(jsonPath("$.rows[4].flatLabel").value("C-301"))
+        assertEquals(5, flatRepository.findBySocietyId(societyId).size)
+
+        // Nothing left to create.
+        send("POST", "/api/societies/$societyId/resident-imports/current/create-flats", secretary)
+            .andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `the committee is picked from the sheet and invited at go-live with their flat`() {
+        flats("A", "101", "102", "103")
+        val csv = """
+            Wing,Flat,Name,Phone,Type
+            A,101,Asha,9855500001,Owner
+            A,102,Bina,9855500002,Owner
+            A,103,Chetan,9855500003,Tenant
+        """.trimIndent()
+        val rows = JsonPath.read<List<Number>>(json(upload(csv).andExpect(status().isCreated)), "$.sheet.rows[*].id").map { it.toLong() }
+        fun pick(row: Long, role: String?) = send(
+            "PUT", "/api/societies/$societyId/resident-imports/current/rows/$row/committee-role", secretary,
+            if (role == null) """{"role":null}""" else """{"role":"$role"}""",
+        )
+
+        pick(rows[0], "CHAIRMAN").andExpect(status().isOk).andExpect(jsonPath("$.rows[0].committeeRole").value("CHAIRMAN"))
+        pick(rows[1], "COMMITTEE").andExpect(status().isOk)
+        // One chairman: picking Chetan moves the role from Asha, then Asha is picked as a member instead.
+        pick(rows[2], "CHAIRMAN").andExpect(jsonPath("$.rows[0].committeeRole").doesNotExist())
+            .andExpect(jsonPath("$.rows[2].committeeRole").value("CHAIRMAN"))
+        pick(rows[0], "COMMITTEE")
+        pick(rows[1], null).andExpect(jsonPath("$.rows[1].committeeRole").doesNotExist())
+        pick(rows[1], "SECRETARY").andExpect(status().isBadRequest)
+        pick(rows[1], "GUARD").andExpect(status().isBadRequest)
+        // Only whoever runs the setup.
+        val guard = user("GUARD", society = societyId)
+        send("PUT", "/api/societies/$societyId/resident-imports/current/rows/${rows[1]}/committee-role", guard, """{"role":"COMMITTEE"}""")
+            .andExpect(status().isForbidden)
+
+        send("GET", "/api/societies/$societyId/onboarding", secretary)
+            .andExpect(jsonPath("$.committee.staged").value(2))
+            .andExpect(jsonPath("$.committee.done").value(true))
+
+        // Three flat invitations plus two committee ones.
+        val live = json(goLive().andExpect(jsonPath("$.residentInvitations.sent.length()").value(5)))
+        val chairman = JsonPath.read<List<Map<String, Any>>>(live, "$.residentInvitations.sent[?(@.role == 'Chairman')]").single()
+        assertEquals("Chetan", chairman["name"])
+        assertEquals("A-103", chairman["flatLabel"])
+        assertEquals(1, JsonPath.read<List<Any>>(live, "$.residentInvitations.sent[?(@.role == 'Committee member')]").size)
+        assertEquals(3, JsonPath.read<List<Any>>(live, "$.residentInvitations.sent[?(@.role == 'Resident')]").size)
+
+        // Chetan joins with the flat link, then accepts the chairman invitation waiting in his list.
+        val flatToken = JsonPath.read<List<String>>(live, "$.residentInvitations.sent[?(@.name == 'Chetan' && @.role == 'Resident')].token").single()
+        mockMvc.perform(post("/api/invitations/token/$flatToken/accept").contentType(MediaType.APPLICATION_JSON).content("""{"password":"chetan-pass"}"""))
+            .andExpect(status().isOk)
+        val chetan = userService.getByPhone("9855500003")!!
+        send("POST", "/api/invitations/${(chairman["invitationId"] as Number).toLong()}/accept", chetan).andExpect(status().isOk)
+        assertEquals(setOf("RESIDENT", "CHAIRMAN"), userService.getRoles(chetan.id!!).map { it.role.code }.toSet())
     }
 }

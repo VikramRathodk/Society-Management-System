@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size
 import org.devvikram.societymanagement.onboarding.model.ResidentImportStatus
 import org.devvikram.societymanagement.onboarding.service.ImportRowView
 import org.devvikram.societymanagement.onboarding.service.ImportView
+import org.devvikram.societymanagement.onboarding.service.NewFlatsInWing
 import org.devvikram.societymanagement.onboarding.service.PlannedWing
 import org.devvikram.societymanagement.onboarding.service.SendResult
 import org.devvikram.societymanagement.onboarding.service.SentInvitation
@@ -69,11 +70,13 @@ data class ImportRowResponse(
     val residentType: ResidentType?,
     val error: String?,
     val invitationId: Long?,
+    val newFlat: String?,
+    val committeeRole: String?,
 ) {
     companion object {
         fun from(r: ImportRowView) = ImportRowResponse(
             r.id, r.row, r.wingText, r.flatText, r.name, r.phoneText, r.typeText, r.flatId, r.flatLabel, r.phone,
-            r.residentType, r.error, r.invitationId,
+            r.residentType, r.error, r.invitationId, r.newFlat, r.committeeRole,
         )
     }
 }
@@ -90,14 +93,20 @@ data class ResidentImportResponse(
     val withErrors: Int,
     val sent: Int,
     val rows: List<ImportRowResponse>,
+    // Flats the sheet names that don't exist yet; "Create these flats" makes them.
+    val newFlats: List<NewFlatsInWing>,
+    val newFlatCount: Int,
 ) {
     companion object {
         fun from(v: ImportView) = ResidentImportResponse(
             v.id, v.fileName, v.status, v.uploadedAt, v.uploadedByName, v.sentAt, v.rows.size, v.ready, v.withErrors,
-            v.sent, v.rows.map(ImportRowResponse::from),
+            v.sent, v.rows.map(ImportRowResponse::from), v.newFlats, v.newFlatCount,
         )
     }
 }
+
+// null takes the person off the committee.
+data class CommitteeRoleRequest(@field:Size(max = 30) val role: String?)
 
 // Columns are 1-based, as read (guessed from the header unless chosen).
 data class ColumnsResponse(val flat: Int, val name: Int, val phone: Int, val wing: Int?, val type: Int?) {
@@ -121,10 +130,12 @@ data class SentInvitationResponse(
     val invitationId: Long,
     val token: String,
     val inviteUrl: String,
+    // "Resident", or the committee role ("Chairman") for a row's second invitation.
+    val role: String,
 ) {
     companion object {
         fun from(s: SentInvitation, webBaseUrl: String) = SentInvitationResponse(
-            s.row, s.flatLabel, s.name, s.phone, s.invitationId, s.token, "${webBaseUrl.trimEnd('/')}/invite/${s.token}",
+            s.row, s.flatLabel, s.name, s.phone, s.invitationId, s.token, "${webBaseUrl.trimEnd('/')}/invite/${s.token}", s.role,
         )
     }
 }

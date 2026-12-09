@@ -13,6 +13,8 @@ import org.devvikram.societymanagement.society.repository.FlatRepository
 import org.devvikram.societymanagement.society.repository.SocietySettingRepository
 import org.devvikram.societymanagement.society.repository.WingRepository
 import org.devvikram.societymanagement.society.service.SocietyService
+import org.devvikram.societymanagement.subscription.service.InvoiceService
+import org.devvikram.societymanagement.subscription.service.SubscriptionService
 import org.devvikram.societymanagement.user.repository.UserRoleRepository
 import org.devvikram.societymanagement.user.service.UserService
 import org.springframework.stereotype.Service
@@ -29,15 +31,19 @@ data class Checklist(
     val residents: Long,
     val residentInvitations: Int,
     val stagedResidents: Int,
+    // Picked for the committee in the residents sheet (invited at go-live).
+    val stagedCommittee: Int = 0,
     val members: Long,
     val memberInvitations: Int,
     val customizedSettings: Int,
+    // Societies are billed: going live starts a plan, chosen in the wizard.
+    val billingEnabled: Boolean = false,
 ) {
     val profileDone get() = missingProfile.isEmpty()
     val structureDone get() = flats > 0
     val residentsDone get() = residents > 0 || residentInvitations > 0 || stagedResidents > 0
     // The secretary alone isn't a committee: someone else holds or has been invited to a society-wide role.
-    val committeeDone get() = members + memberInvitations >= 2
+    val committeeDone get() = members + memberInvitations + stagedCommittee >= 2
     val settingsDone get() = customizedSettings > 0
     val stepsDone get() = listOf(profileDone, structureDone, residentsDone, committeeDone, settingsDone).count { it }
     val canGoLive get() = society.isSetup && profileDone
@@ -56,6 +62,9 @@ data class NewSociety(val society: Society, val invitation: IssuedInvitation)
 
 data class WentLive(val checklist: Checklist, val residentInvitations: SendResult?)
 
+// The plan picked at go-live (billing on), monthly or yearly.
+data class PlanChoice(val planId: Long, val yearly: Boolean = false)
+
 @Service
 class OnboardingService(
     private val societyService: SocietyService,
@@ -67,6 +76,8 @@ class OnboardingService(
     private val invitationService: InvitationService,
     private val residentImportService: ResidentImportService,
     private val userService: UserService,
+    private val subscriptionService: SubscriptionService,
+    private val invoiceService: InvoiceService,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -81,9 +92,11 @@ class OnboardingService(
             residents = userRoleRepository.countMembers(societyId, onFlats = true),
             residentInvitations = open.count { it.flat != null },
             stagedResidents = residentImportService.readyCount(societyId),
+            stagedCommittee = residentImportService.committeeCount(societyId),
             members = userRoleRepository.countMembers(societyId, onFlats = false),
             memberInvitations = open.count { it.flat == null },
             customizedSettings = settingRepository.findBySociety(societyId).size,
+            billingEnabled = subscriptionService.enabled,
         )
     }
 
@@ -99,11 +112,18 @@ class OnboardingService(
         return NewSociety(society, invitation)
     }
 
-    // Going live sends the staged residents sheet (its links are in the result, the only time they exist).
+    // Going live sends the staged residents sheet (its links are in the result, the only time they exist),
+    // and starts the plan chosen for it (checked first, so a plan that doesn't fit stops nothing half-way).
     @Transactional
-    fun goLive(societyId: Long, actor: Access): WentLive {
+    fun goLive(societyId: Long, actor: Access, plan: PlanChoice? = null): WentLive {
         requireConfirmedEmail(societyId, actor)
-        societyService.goLive(societyId, actor.userId, clock.instant())
+        plan?.let { subscriptionService.checkChoice(societyId, it.planId) }
+        societyService.goLive(societyId, actor.userId, clock.instant(), plan?.planId, plan?.yearly ?: false)
+        // A paid plan's first period is due today: invoice it now, so it's on the Subscription page at once
+        // rather than after the next billing run.
+        if (subscriptionService.view(societyId) != null) {
+            invoiceService.issueDue(societyId, actor.userId, subscriptionService.today())
+        }
         val sent = residentImportService.sendOpen(societyId, actor)
         return WentLive(checklist(societyId), sent)
     }

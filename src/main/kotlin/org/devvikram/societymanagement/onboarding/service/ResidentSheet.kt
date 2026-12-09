@@ -81,9 +81,11 @@ object ResidentSheet {
         }
     }
 
-    // "A-101", "A/101", "A 101" → wing A, flat 101. A flat on its own has no wing.
+    // "A-101", "A/101", "A 101", "A101" → wing A, flat 101. A flat on its own has no wing.
     fun splitFlat(text: String): Pair<String?, String> {
-        val match = Regex("""^\s*(.+?)\s*[-/ ]\s*(\S+)\s*$""").find(text) ?: return null to text.trim()
-        return match.groupValues[1] to match.groupValues[2]
+        Regex("""^\s*(.+?)\s*[-/ ]\s*(\S+)\s*$""").find(text)?.let { return it.groupValues[1] to it.groupValues[2] }
+        // Up to three letters run into the number: "A101", "BW12".
+        Regex("""^\s*([A-Za-z]{1,3})(\d{1,6})\s*$""").find(text)?.let { return it.groupValues[1] to it.groupValues[2] }
+        return null to text.trim()
     }
 }

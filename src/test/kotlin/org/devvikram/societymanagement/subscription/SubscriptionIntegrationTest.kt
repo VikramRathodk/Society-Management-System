@@ -184,7 +184,8 @@ class SubscriptionIntegrationTest {
         quote(10)
             .andExpect(jsonPath("$.recommendedPlanId").value(free().id!!))
             .andExpect(jsonPath("$.quotes[?(@.plan.code == 'STANDARD')].plan.featured").value(true))
-        quote(20).andExpect(jsonPath("$.recommendedPlanId").value(basic().id!!))
+        quote(30).andExpect(jsonPath("$.recommendedPlanId").value(free().id!!))
+        quote(40).andExpect(jsonPath("$.recommendedPlanId").value(basic().id!!))
         quote(58)
             .andExpect(jsonPath("$.recommendedPlanId").value(standard().id!!))
             .andExpect(jsonPath("$.quotes[?(@.plan.code == 'STANDARD')].monthly").value(795.0)) // 699 + 8 × 12
@@ -227,17 +228,17 @@ class SubscriptionIntegrationTest {
     fun `the free plan stops at its flat limit, one at a time or in bulk`() {
         call(superAdmin, HttpMethod.PATCH, "/api/societies/$societyId/subscription/plan", """{"planId":${free().id}}""").andExpect(status().isOk)
         val wing = wingService.addWing(societyId, "B").id!!
-        (1..12).forEach { flatService.addFlat(wing, "B$it") } // 3 + 12 = 15, the limit
-        call(secretary, HttpMethod.POST, "/api/wings/$wing/flats", """{"flatNumber":"B13"}""")
+        (1..27).forEach { flatService.addFlat(wing, "B$it") } // 3 + 27 = 30, the limit
+        call(secretary, HttpMethod.POST, "/api/wings/$wing/flats", """{"flatNumber":"B28"}""")
             .andExpect(status().isPaymentRequired)
-            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("up to 15 flats")))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("up to 30 flats")))
         assertThrows<PaymentRequiredException> {
             structureService.generate(societyId, listOf(WingPattern(wing = "C", floorsFrom = 1, floorsTo = 1, flatsPerFloor = 2)))
         }
-        assertEquals(15, subscriptionService.flatCount(societyId))
+        assertEquals(30, subscriptionService.flatCount(societyId))
         // A bigger plan lifts the limit.
         call(superAdmin, HttpMethod.PATCH, "/api/societies/$societyId/subscription/plan", """{"planId":${basic().id}}""").andExpect(status().isOk)
-        flatService.addFlat(wing, "B13")
+        flatService.addFlat(wing, "B28")
     }
 
     @Test

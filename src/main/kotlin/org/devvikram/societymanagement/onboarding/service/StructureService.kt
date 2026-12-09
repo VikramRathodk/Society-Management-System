@@ -27,21 +27,19 @@ class StructureService(
     private val flatService: FlatService,
 ) {
     @Transactional(readOnly = true)
-    fun preview(societyId: Long, patterns: List<WingPattern>): List<PlannedWing> {
-        societyService.getById(societyId)
-        val plan = StructurePattern.plan(patterns)
-        val wings = wingRepository.findBySocietyId(societyId)
-        return plan.map { (name, numbers) ->
-            val wing = wings.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
-            val existing = wing?.let { w -> flatRepository.findByWingId(w.id!!).map { it.flatNumber }.toSet() }.orEmpty()
-            PlannedWing(wing?.name ?: name, wing != null, numbers.map { PlannedFlat(it, it in existing) })
-        }
-    }
+    fun preview(societyId: Long, patterns: List<WingPattern>): List<PlannedWing> =
+        planned(societyId, StructurePattern.plan(patterns))
 
     // Returns the plan as it was before creating, so `exists = false` marks what was just made.
     @Transactional
-    fun generate(societyId: Long, patterns: List<WingPattern>): List<PlannedWing> {
-        val planned = preview(societyId, patterns)
+    fun generate(societyId: Long, patterns: List<WingPattern>): List<PlannedWing> =
+        create(societyId, StructurePattern.plan(patterns))
+
+    // Wing name → flat numbers, e.g. the flats a residents sheet names that don't exist yet. Same rules as
+    // a pattern: existing wings and flats are matched and skipped, the plan's flat limit applies.
+    @Transactional
+    fun create(societyId: Long, plan: Map<String, List<String>>): List<PlannedWing> {
+        val planned = planned(societyId, plan)
         flatService.checkRoom(societyId, planned.sumOf { it.newFlats })
         val wings = wingRepository.findBySocietyId(societyId)
         planned.forEach { plannedWing ->
@@ -50,5 +48,15 @@ class StructureService(
             plannedWing.flats.filterNot { it.exists }.forEach { flatRepository.save(Flat(wing = wing, flatNumber = it.number)) }
         }
         return planned
+    }
+
+    private fun planned(societyId: Long, plan: Map<String, List<String>>): List<PlannedWing> {
+        societyService.getById(societyId)
+        val wings = wingRepository.findBySocietyId(societyId)
+        return plan.map { (name, numbers) ->
+            val wing = wings.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            val existing = wing?.let { w -> flatRepository.findByWingId(w.id!!).map { it.flatNumber }.toSet() }.orEmpty()
+            PlannedWing(wing?.name ?: name, wing != null, numbers.map { PlannedFlat(it, it in existing) })
+        }
     }
 }
