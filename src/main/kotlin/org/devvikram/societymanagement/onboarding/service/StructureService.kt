@@ -26,9 +26,11 @@ class StructureService(
     private val wingService: WingService,
     private val flatService: FlatService,
 ) {
+    // The plan's flat limit is checked here too, so it's said at Preview rather than only on Create.
     @Transactional(readOnly = true)
     fun preview(societyId: Long, patterns: List<WingPattern>): List<PlannedWing> =
         planned(societyId, StructurePattern.plan(patterns))
+            .also { planned -> flatService.checkRoom(societyId, planned.sumOf { it.newFlats }) }
 
     // Returns the plan as it was before creating, so `exists = false` marks what was just made.
     @Transactional

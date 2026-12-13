@@ -77,12 +77,16 @@ class ResidentImportRow(
     var name: String?,
     @Column(name = "phone_text") var phoneText: String?,
     @Column(name = "type_text") var typeText: String?,
+    @Column(name = "email_text") var emailText: String? = null,
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "flat_id")
     var flat: Flat? = null,
 
     var phone: String? = null,
+
+    // The email cell read as an address (lower case); null when blank or not an address (then `error` says so).
+    var email: String? = null,
 
     @Enumerated(EnumType.STRING)
     @Column(name = "resident_type")

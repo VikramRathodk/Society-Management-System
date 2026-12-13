@@ -232,9 +232,12 @@ class SubscriptionIntegrationTest {
         call(secretary, HttpMethod.POST, "/api/wings/$wing/flats", """{"flatNumber":"B28"}""")
             .andExpect(status().isPaymentRequired)
             .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("up to 30 flats")))
-        assertThrows<PaymentRequiredException> {
-            structureService.generate(societyId, listOf(WingPattern(wing = "C", floorsFrom = 1, floorsTo = 1, flatsPerFloor = 2)))
-        }
+        val wingC = listOf(WingPattern(wing = "C", floorsFrom = 1, floorsTo = 1, flatsPerFloor = 2))
+        // Said at Preview already, not only when creating.
+        assertThrows<PaymentRequiredException> { structureService.preview(societyId, wingC) }
+        assertThrows<PaymentRequiredException> { structureService.generate(societyId, wingC) }
+        // Previewing only what already exists adds nothing, so it isn't refused.
+        structureService.preview(societyId, listOf(WingPattern(wing = "B", floorsFrom = 1, floorsTo = 1, flatsPerFloor = 0, extraUnits = listOf("B1"))))
         assertEquals(30, subscriptionService.flatCount(societyId))
         // A bigger plan lifts the limit.
         call(superAdmin, HttpMethod.PATCH, "/api/societies/$societyId/subscription/plan", """{"planId":${basic().id}}""").andExpect(status().isOk)

@@ -64,6 +64,8 @@ data class ImportRowResponse(
     val name: String?,
     val phoneText: String?,
     val typeText: String?,
+    val emailText: String?,
+    val email: String?,
     val flatId: Long?,
     val flatLabel: String?,
     val phone: String?,
@@ -75,7 +77,7 @@ data class ImportRowResponse(
 ) {
     companion object {
         fun from(r: ImportRowView) = ImportRowResponse(
-            r.id, r.row, r.wingText, r.flatText, r.name, r.phoneText, r.typeText, r.flatId, r.flatLabel, r.phone,
+            r.id, r.row, r.wingText, r.flatText, r.name, r.phoneText, r.typeText, r.emailText, r.email, r.flatId, r.flatLabel, r.phone,
             r.residentType, r.error, r.invitationId, r.newFlat, r.committeeRole,
         )
     }
@@ -109,9 +111,9 @@ data class ResidentImportResponse(
 data class CommitteeRoleRequest(@field:Size(max = 30) val role: String?)
 
 // Columns are 1-based, as read (guessed from the header unless chosen).
-data class ColumnsResponse(val flat: Int, val name: Int, val phone: Int, val wing: Int?, val type: Int?) {
+data class ColumnsResponse(val flat: Int, val name: Int, val phone: Int, val wing: Int?, val type: Int?, val email: Int?) {
     companion object {
-        fun from(c: SheetColumns) = ColumnsResponse(c.flat, c.name, c.phone, c.wing, c.type)
+        fun from(c: SheetColumns) = ColumnsResponse(c.flat, c.name, c.phone, c.wing, c.type, c.email)
     }
 }
 

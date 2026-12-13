@@ -19,8 +19,10 @@ data class CreateInvitationRequest(
     @field:NotBlank val role: String,
     val flatId: Long? = null,
     val residentType: ResidentType? = null,
+    // Optional: the link is emailed here too. Checked when the invitation is created.
+    @field:Size(max = 255) val email: String? = null,
 ) {
-    fun toCommand(societyId: Long) = CreateInvitationCommand(societyId, phone, name, role, flatId, residentType)
+    fun toCommand(societyId: Long) = CreateInvitationCommand(societyId, phone, name, role, flatId, residentType, email)
 }
 
 // New users send a password (and may correct their name); a logged-in user sends nothing.
@@ -40,6 +42,7 @@ data class InvitationResponse(
     val residentType: ResidentType?,
     val phone: String,
     val name: String,
+    val email: String?,
     val status: InvitationStatus,
     val invitedById: Long,
     val invitedByName: String,
@@ -53,7 +56,7 @@ data class InvitationResponse(
     companion object {
         fun from(v: InvitationView) = InvitationResponse(
             v.id, v.societyId, v.societyName, v.roleCode, v.roleName, v.flatId, v.flatLabel, v.residentType,
-            v.phone, v.name, v.status, v.invitedById, v.invitedByName, v.createdAt, v.expiresAt, v.closedAt,
+            v.phone, v.name, v.email, v.status, v.invitedById, v.invitedByName, v.createdAt, v.expiresAt, v.closedAt,
             v.acceptedUserId, v.approvedAt, v.approvedByName,
         )
     }

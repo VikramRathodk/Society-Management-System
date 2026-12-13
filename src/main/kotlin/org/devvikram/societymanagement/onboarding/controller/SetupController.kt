@@ -56,7 +56,7 @@ class SetupController(
     // ---- Residents from a sheet ----
 
     // CSV with a header row. Columns are guessed from the header unless flatColumn, nameColumn and
-    // phoneColumn (and optionally wingColumn, typeColumn; 1-based) are given. Replaces any unsent sheet.
+    // phoneColumn (and optionally wingColumn, typeColumn, emailColumn; 1-based) are given. Replaces any unsent sheet.
     @PostMapping("/api/societies/{societyId}/resident-imports")
     @ResponseStatus(HttpStatus.CREATED)
     @RequiresPermission(Permissions.SOCIETY_SETTINGS_UPDATE)
@@ -68,15 +68,16 @@ class SetupController(
         @RequestParam(required = false) phoneColumn: Int?,
         @RequestParam(required = false) wingColumn: Int?,
         @RequestParam(required = false) typeColumn: Int?,
+        @RequestParam(required = false) emailColumn: Int?,
     ): UploadedSheetResponse {
         val access = accessService.current()
         access.requireIn(Permissions.SOCIETY_SETTINGS_UPDATE, societyId)
-        val chosen = listOfNotNull(flatColumn, nameColumn, phoneColumn, wingColumn, typeColumn).isNotEmpty()
+        val chosen = listOfNotNull(flatColumn, nameColumn, phoneColumn, wingColumn, typeColumn, emailColumn).isNotEmpty()
         val columns = if (chosen) {
             require(flatColumn != null && nameColumn != null && phoneColumn != null) {
                 "Choose the flat, name and phone columns"
             }
-            SheetColumns(flatColumn, nameColumn, phoneColumn, wingColumn, typeColumn)
+            SheetColumns(flatColumn, nameColumn, phoneColumn, wingColumn, typeColumn, emailColumn)
         } else {
             null
         }

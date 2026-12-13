@@ -7,6 +7,7 @@ import org.devvikram.societymanagement.user.repository.UserRepository
 import org.devvikram.societymanagement.user.repository.UserRoleRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.time.Instant
 import org.springframework.transaction.event.TransactionalEventListener
 
 // Events carry everything the message needs, so listeners never touch lazy associations.
@@ -16,6 +17,12 @@ data class InvitationSent(
     val inviterName: String,
     val roleName: String,
     val societyName: String,
+    // For the email, when the invitation has an address: the link exists only now (only its hash is kept).
+    val email: String? = null,
+    val token: String? = null,
+    val personName: String = "",
+    val flatLabel: String? = null,
+    val expiresAt: Instant? = null,
 )
 
 data class InvitationAccepted(

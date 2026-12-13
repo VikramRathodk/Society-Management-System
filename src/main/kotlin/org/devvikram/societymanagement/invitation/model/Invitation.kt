@@ -52,6 +52,9 @@ class Invitation(
     @Column(nullable = false)
     var name: String,
 
+    // Optional: when given, the link is emailed here as it is made.
+    var email: String? = null,
+
     // SHA-256 (hex) of the link's token; the token itself is only ever in the link.
     @Column(name = "token_hash", nullable = false, unique = true)
     var tokenHash: String,

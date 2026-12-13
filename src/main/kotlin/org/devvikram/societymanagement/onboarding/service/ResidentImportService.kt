@@ -6,6 +6,7 @@ import org.devvikram.societymanagement.common.csv.CsvReader
 import org.devvikram.societymanagement.common.exception.ConflictException
 import org.devvikram.societymanagement.invitation.repository.InvitationRepository
 import org.devvikram.societymanagement.invitation.service.CreateInvitationCommand
+import org.devvikram.societymanagement.invitation.service.InvitationEmails
 import org.devvikram.societymanagement.invitation.service.InvitationService
 import org.devvikram.societymanagement.onboarding.model.NewFlat
 import org.devvikram.societymanagement.onboarding.model.ResidentImport
@@ -34,6 +35,8 @@ data class ImportRowView(
     val name: String?,
     val phoneText: String?,
     val typeText: String?,
+    val emailText: String?,
+    val email: String?,
     val flatId: Long?,
     val flatLabel: String?,
     val phone: String?,
@@ -129,6 +132,7 @@ class ResidentImportService(
                 name = it.name?.take(255),
                 phoneText = it.phone?.take(50),
                 typeText = it.type?.take(50),
+                emailText = it.email?.take(255),
             )
         }
         check(societyId, staged)
@@ -213,8 +217,14 @@ class ResidentImportService(
         val now = clock.instant()
         val sent = staged.rows.filter { it.error == null && it.invitationId == null }.map { row ->
             val flat = row.flat!!
+            // One email per person: someone picked for the committee gets that link (accepting it brings the
+            // flat too), everyone else the flat's.
+            val committee = row.committeeRole != null && canInviteToCommittee(societyId, row, actor)
             val issued = invitationService.create(
-                CreateInvitationCommand(societyId, row.phone!!, row.name!!, RESIDENT_ROLE, flat.id, row.residentType),
+                CreateInvitationCommand(
+                    societyId, row.phone!!, row.name!!, RESIDENT_ROLE, flat.id, row.residentType,
+                    email = if (committee) null else row.email,
+                ),
                 actor,
             )
             row.invitationId = issued.invitation.id
@@ -232,13 +242,20 @@ class ResidentImportService(
     // actor can't give it (checked first: a refused invitation would fail the whole go-live).
     private fun committeeInvitation(societyId: Long, row: ResidentImportRow, flatLabel: String, actor: Access): SentInvitation? {
         val role = row.committeeRole ?: return null
-        if (!actor.canGrant(Permissions.USER_INVITE_CREATE, role, societyId)) return null
+        if (!canInviteToCommittee(societyId, row, actor)) return null
+        val issued = invitationService.create(
+            CreateInvitationCommand(societyId, row.phone!!, row.name!!, role, email = row.email), actor,
+        )
+        return SentInvitation(row.rowNumber, flatLabel, row.name!!, row.phone!!, issued.invitation.id, issued.token, COMMITTEE_ROLES.getValue(role))
+    }
+
+    private fun canInviteToCommittee(societyId: Long, row: ResidentImportRow, actor: Access): Boolean {
+        val role = row.committeeRole ?: return false
+        if (!actor.canGrant(Permissions.USER_INVITE_CREATE, role, societyId)) return false
         val holds = userService.getByPhone(row.phone!!)?.let { user ->
             userService.getRoles(user.id!!).any { it.role.code == role && it.society?.id == societyId }
         } ?: false
-        if (holds) return null
-        val issued = invitationService.create(CreateInvitationCommand(societyId, row.phone!!, row.name!!, role), actor)
-        return SentInvitation(row.rowNumber, flatLabel, row.name!!, row.phone!!, issued.invitation.id, issued.token, COMMITTEE_ROLES.getValue(role))
+        return !holds
     }
 
     // Works out each unsent row's flat, phone and type and why it can't be sent, if it can't.
@@ -276,12 +293,15 @@ class ResidentImportService(
             }
             row.phone = ResidentSheet.phone(row.phoneText)
             row.residentType = ResidentSheet.residentType(row.typeText)
+            val emailOk = row.emailText?.let(InvitationEmails::isAddress) ?: true
+            row.email = if (emailOk) InvitationEmails.normalize(row.emailText) else null
             row.error = when {
                 row.name.isNullOrBlank() && row.phoneText == null -> "Only a flat: no one to invite"
                 row.name.isNullOrBlank() -> "Name is missing"
                 row.phoneText == null -> "Phone number is missing"
                 row.phone == null -> "${row.phoneText} isn't a phone number"
                 row.residentType == null -> "Type \"${row.typeText}\" should be owner, tenant or family"
+                !emailOk -> "${row.emailText} isn't an email address"
                 flat == null -> row.newFlat?.let { "${it.label} doesn't exist yet" } ?: flatError
                 else -> null
             }
@@ -356,7 +376,7 @@ class ResidentImportService(
         rows = staged.rows.sortedBy { it.rowNumber }.map {
             ImportRowView(
                 id = it.id!!, row = it.rowNumber, wingText = it.wingText, flatText = it.flatText, name = it.name,
-                phoneText = it.phoneText, typeText = it.typeText, flatId = it.flat?.id, flatLabel = it.flat?.let(::label),
+                phoneText = it.phoneText, typeText = it.typeText, emailText = it.emailText, email = it.email, flatId = it.flat?.id, flatLabel = it.flat?.let(::label),
                 phone = it.phone, residentType = it.residentType, error = it.error, invitationId = it.invitationId,
                 newFlat = it.newFlat?.label, committeeRole = it.committeeRole,
             )

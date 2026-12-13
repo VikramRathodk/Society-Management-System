@@ -12,6 +12,8 @@ data class CreateInvitationCommand(
     val roleCode: String,
     val flatId: Long? = null,
     val residentType: ResidentType? = null,
+    // Optional: the link is also emailed here.
+    val email: String? = null,
 )
 
 // Flat values, built inside the transaction (open-in-view is off).
@@ -26,6 +28,7 @@ data class InvitationView(
     val residentType: ResidentType?,
     val phone: String,
     val name: String,
+    val email: String?,
     val status: InvitationStatus,
     val invitedById: Long,
     val invitedByName: String,
@@ -48,6 +51,7 @@ data class InvitationView(
             residentType = invitation.residentType,
             phone = invitation.phone,
             name = invitation.name,
+            email = invitation.email,
             status = invitation.statusAt(now),
             invitedById = invitation.invitedBy.id!!,
             invitedByName = invitation.invitedBy.name,

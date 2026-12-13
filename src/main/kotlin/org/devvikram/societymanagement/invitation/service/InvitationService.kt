@@ -53,6 +53,7 @@ class InvitationService(
     fun create(command: CreateInvitationCommand, actor: Access): IssuedInvitation {
         val now = clock.instant()
         val phone = Phones.require(command.phone)
+        val email = InvitationEmails.normalize(command.email)
         val society = societyService.getById(command.societyId)
         val role = roleRepository.findByCode(command.roleCode)
             ?: throw NoSuchElementException("Role ${command.roleCode} not found")
@@ -106,6 +107,7 @@ class InvitationService(
                 residentType = command.residentType,
                 phone = phone,
                 name = command.name.trim(),
+                email = email,
                 tokenHash = InvitationTokens.hash(token),
                 invitedBy = inviter,
                 createdAt = now,
@@ -117,7 +119,7 @@ class InvitationService(
             repository.save(invitation)
             events.publishEvent(approvalEvent(invitation))
         } else {
-            events.publishEvent(sentEvent(invitation))
+            events.publishEvent(sentEvent(invitation, token))
         }
         return IssuedInvitation(InvitationView.of(invitation, now), token)
     }
@@ -291,7 +293,7 @@ class InvitationService(
         invitation.tokenHash = InvitationTokens.hash(token)
         invitation.expiresAt = expiryFrom(now, invitation.society.id!!)
         repository.save(invitation)
-        if (invitation.status == InvitationStatus.PENDING) events.publishEvent(sentEvent(invitation))
+        if (invitation.status == InvitationStatus.PENDING) events.publishEvent(sentEvent(invitation, token))
         return IssuedInvitation(InvitationView.of(invitation, now), token)
     }
 
@@ -312,6 +314,28 @@ class InvitationService(
     }
 
     private fun accepted(invitation: Invitation, user: User, now: Instant): InvitationView {
+        acceptOnly(invitation, user, now)
+        // A committee invitation (no flat) also takes the person's open resident invitations in the same
+        // society: someone picked for the committee from the residents sheet gets both, and one link should
+        // do. The other way round never: being a resident doesn't make anyone Chairman.
+        if (invitation.flat == null && invitation.role.code != RESIDENT) {
+            repository.findPendingForPhone(invitation.phone)
+                .filter {
+                    it.id != invitation.id && it.society.id == invitation.society.id && it.flat != null &&
+                        it.role.code == RESIDENT && it.statusAt(now) == InvitationStatus.PENDING
+                }
+                .forEach { resident ->
+                    val holds = userService.getRoles(user.id!!).any {
+                        it.role.code == RESIDENT && it.society?.id == resident.society.id && it.flat?.id == resident.flat?.id
+                    }
+                    if (!holds) userService.assignRole(user.id!!, roleCommand(resident))
+                    acceptOnly(resident, user, now)
+                }
+        }
+        return InvitationView.of(invitation, now)
+    }
+
+    private fun acceptOnly(invitation: Invitation, user: User, now: Instant) {
         invitation.acceptedUser = user
         close(invitation, InvitationStatus.ACCEPTED, user, now)
         events.publishEvent(
@@ -323,7 +347,6 @@ class InvitationService(
                 societyName = invitation.society.name,
             )
         )
-        return InvitationView.of(invitation, now)
     }
 
     private fun declined(invitation: Invitation, by: User?): InvitationView {
@@ -414,12 +437,18 @@ class InvitationService(
     private fun expiryFrom(now: Instant, societyId: Long): Instant =
         now.plus(Duration.ofDays(settings.integer(societyId, SocietySettingKeys.INVITE_EXPIRY_DAYS)))
 
-    private fun sentEvent(invitation: Invitation) = InvitationSent(
+    // `token` only where a link was just made: it's what the email carries (approve has none to send).
+    private fun sentEvent(invitation: Invitation, token: String? = null) = InvitationSent(
         invitationId = invitation.id!!,
         phone = invitation.phone,
         inviterName = invitation.invitedBy.name,
         roleName = invitation.role.name,
         societyName = invitation.society.name,
+        email = invitation.email,
+        token = token,
+        personName = invitation.name,
+        flatLabel = flatLabel(invitation),
+        expiresAt = invitation.expiresAt,
     )
 
     private fun describe(invitation: Invitation, now: Instant) = when (invitation.statusAt(now)) {
@@ -439,3 +468,6 @@ class InvitationService(
         repository.findByTokenHash(InvitationTokens.hash(token))
             ?: throw NoSuchElementException("This invitation link is not valid. Ask for a new one.")
 }
+
+// The resident role's code (a flat's owner, tenant or family member).
+private const val RESIDENT = "RESIDENT"

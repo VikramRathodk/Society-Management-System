@@ -4,18 +4,23 @@ import org.devvikram.societymanagement.common.Phones
 
 import org.devvikram.societymanagement.user.model.ResidentType
 
-// Which columns (1-based) hold what. Wing and type are optional: without a wing column the flat cell may
-// say "A-101", and a missing type means owner.
-data class SheetColumns(val flat: Int, val name: Int, val phone: Int, val wing: Int? = null, val type: Int? = null) {
+// Which columns (1-based) hold what. Wing, type and email are optional: without a wing column the flat cell
+// may say "A-101", a missing type means owner, and with an email the invitation link is emailed too.
+data class SheetColumns(
+    val flat: Int, val name: Int, val phone: Int, val wing: Int? = null, val type: Int? = null, val email: Int? = null,
+) {
     fun validate() {
-        val all = listOfNotNull(flat, name, phone, wing, type)
+        val all = listOfNotNull(flat, name, phone, wing, type, email)
         require(all.all { it in 1..50 }) { "Columns are numbered 1 to 50" }
         require(all.size == all.toSet().size) { "Each column can be used for one thing only" }
     }
 }
 
 // A line of the sheet as written (cells trimmed, blanks as null). `row` is the file's line number.
-data class SheetRow(val row: Int, val wing: String?, val flat: String?, val name: String?, val phone: String?, val type: String?)
+data class SheetRow(
+    val row: Int, val wing: String?, val flat: String?, val name: String?, val phone: String?, val type: String?,
+    val email: String? = null,
+)
 
 // Pure rules for reading a residents sheet, unit-tested on their own. The first line is the header.
 object ResidentSheet {
@@ -25,6 +30,7 @@ object ResidentSheet {
     private val WING = listOf("wing", "building", "tower", "block", "bldg")
     private val NAME = listOf("name", "resident", "member", "occupant")
     private val PHONE = listOf("mobile", "phone", "contact", "whatsapp", "cell")
+    private val EMAIL = listOf("email", "mail")
     private val TYPE = listOf("type", "ownertenant", "ownership", "occupancy", "relation", "category", "status")
 
     // Matches the header's names; null when flat, name and phone can't all be found.
@@ -39,13 +45,15 @@ object ResidentSheet {
             }
             return null
         }
-        // Most specific first: "Wing name" is the wing and "Owner/Tenant" the type, not the name.
+        // Most specific first: "Wing name" is the wing and "Owner/Tenant" the type, not the name; "Contact
+        // email" is the email, not the phone.
+        val email = find(EMAIL)
         val phone = find(PHONE)
         val wing = find(WING)
         val type = find(TYPE)
         val flat = find(FLAT)
         val name = find(NAME)
-        return if (flat != null && name != null && phone != null) SheetColumns(flat, name, phone, wing, type) else null
+        return if (flat != null && name != null && phone != null) SheetColumns(flat, name, phone, wing, type, email) else null
     }
 
     fun rows(records: List<List<String>>, columns: SheetColumns): List<SheetRow> {
@@ -60,6 +68,7 @@ object ResidentSheet {
                     name = cell(cells, columns.name),
                     phone = cell(cells, columns.phone),
                     type = cell(cells, columns.type),
+                    email = cell(cells, columns.email),
                 )
             }
         require(rows.isNotEmpty()) { "The sheet has no residents below its header" }

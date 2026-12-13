@@ -29,6 +29,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -47,7 +49,10 @@ import kotlin.test.assertTrue
 @AutoConfigureMockMvc
 @Transactional
 @Import(RecordingPushConfig::class)
+@RecordApplicationEvents
 class InvitationIntegrationTest {
+
+    @Autowired lateinit var events: ApplicationEvents
 
     @Autowired lateinit var mockMvc: MockMvc
     @Autowired lateinit var jwtService: JwtService
@@ -344,5 +349,28 @@ class InvitationIntegrationTest {
             .andExpect(jsonPath("$", hasSize<Any>(1)))
         call("GET", "/api/societies/$societyId/invitations", by = resident).andExpect(jsonPath("$", hasSize<Any>(0)))
         call("GET", "/api/societies/$societyId/invitations", by = otherSecretary).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `an email given with the invitation goes out with its link, on create and on resend`() {
+        val body = """{"phone":"${randomPhone()}","name":"Priya","role":"RESIDENT","flatId":$flatId,"residentType":"OWNER","email":" Priya@Example.com "}"""
+        val created = json(invite(secretary, body).andExpect(status().isCreated).andExpect(jsonPath("$.invitation.email").value("priya@example.com")))
+        val token = JsonPath.read<String>(created, "$.token")
+        val id = JsonPath.read<Number>(created, "$.invitation.id").toLong()
+        fun lastSent() = events.stream(InvitationSent::class.java).toList().last { it.invitationId == id }
+        assertEquals("priya@example.com", lastSent().email)
+        assertEquals(token, lastSent().token)
+        assertEquals("Priya", lastSent().personName)
+
+        // A new link is emailed too.
+        val resent = JsonPath.read<String>(json(call("POST", "/api/invitations/$id/resend", by = secretary).andExpect(status().isOk)), "$.token")
+        assertEquals(resent, lastSent().token)
+
+        // Without one, nothing to email; a bad one is refused.
+        val (_, plainId) = issued(invite(secretary, residentInvite(randomPhone())))
+        assertEquals(null, events.stream(InvitationSent::class.java).toList().last { it.invitationId == plainId }.email)
+        invite(secretary, body.replace("Priya@Example.com", "not-an-email"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("not-an-email isn't an email address"))
     }
 }

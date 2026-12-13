@@ -34,6 +34,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
+import org.devvikram.societymanagement.invitation.service.InvitationSent
 import kotlin.test.assertEquals
 
 // Setup wizard steps 2 and 3 (step O3): wings and flats from a pattern, residents from a sheet, sent at
@@ -42,7 +45,10 @@ import kotlin.test.assertEquals
 @AutoConfigureMockMvc
 @Transactional
 @Import(RecordingPushConfig::class)
+@RecordApplicationEvents
 class SetupIntegrationTest {
+
+    @Autowired lateinit var events: ApplicationEvents
 
     @Autowired lateinit var mockMvc: MockMvc
     @Autowired lateinit var jwtService: JwtService
@@ -381,5 +387,42 @@ class SetupIntegrationTest {
         val chetan = userService.getByPhone("9855500003")!!
         send("POST", "/api/invitations/${(chairman["invitationId"] as Number).toLong()}/accept", chetan).andExpect(status().isOk)
         assertEquals(setOf("RESIDENT", "CHAIRMAN"), userService.getRoles(chetan.id!!).map { it.role.code }.toSet())
+
+        // Asha opens only the committee link: it makes her a resident of her flat too, and her flat
+        // invitation is no longer waiting.
+        val committeeToken = JsonPath.read<List<String>>(live, "$.residentInvitations.sent[?(@.name == 'Asha' && @.role == 'Committee member')].token").single()
+        mockMvc.perform(post("/api/invitations/token/$committeeToken/accept").contentType(MediaType.APPLICATION_JSON).content("""{"password":"asha-pass1"}"""))
+            .andExpect(status().isOk)
+        val asha = userService.getByPhone("9855500001")!!
+        val roles = userService.getRoles(asha.id!!)
+        assertEquals(setOf("RESIDENT", "COMMITTEE"), roles.map { it.role.code }.toSet())
+        assertEquals("101", roles.single { it.role.code == "RESIDENT" }.flat?.flatNumber)
+        send("GET", "/api/invitations/mine", asha).andExpect(jsonPath("$.length()").value(0))
+    }
+
+    @Test
+    fun `an email column is read, checked, and each person is emailed one link at go-live`() {
+        flats("A", "101", "102", "103")
+        val csv = """
+            Wing,Flat,Name,Mobile,Email address
+            A,101,Asha,9855600001,Asha@Example.com
+            A,102,Bina,9855600002,
+            A,103,Chetan,9855600003,chetan-at-example
+        """.trimIndent()
+        val uploaded = json(upload(csv).andExpect(status().isCreated).andExpect(jsonPath("$.columns.email").value(5)))
+        assertEquals("asha@example.com", JsonPath.read<String>(uploaded, "$.sheet.rows[0].email"))
+        assertEquals(null, JsonPath.read<String?>(uploaded, "$.sheet.rows[1].email"))
+        assertEquals("chetan-at-example isn't an email address", JsonPath.read<String>(uploaded, "$.sheet.rows[2].error"))
+
+        // Asha is picked for the committee: she gets that link only (it brings her flat too).
+        val ashaRow = JsonPath.read<Number>(uploaded, "$.sheet.rows[0].id").toLong()
+        send("PUT", "/api/societies/$societyId/resident-imports/current/rows/$ashaRow/committee-role", secretary, """{"role":"COMMITTEE"}""")
+            .andExpect(status().isOk)
+
+        goLive().andExpect(jsonPath("$.residentInvitations.sent.length()").value(3))
+        val emailed = events.stream(InvitationSent::class.java).toList().filter { it.email != null }
+        assertEquals(listOf("asha@example.com"), emailed.map { it.email })
+        assertEquals("Committee Member", emailed.single().roleName)
+        assertEquals(true, emailed.single().token != null)
     }
 }
